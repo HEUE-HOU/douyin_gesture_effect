@@ -1,0 +1,422 @@
+﻿<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>手势星空粒子交互</title>
+  <style>
+    :root {
+      --cyan: #5cf4ff;
+      --blue: #355dff;
+      --violet: #8a4dff;
+      --pink: #ff42de;
+      --bg: #020410;
+      --panel: rgba(5, 9, 24, 0.62);
+      --text: #eef7ff;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      width: 100%; height: 100%; margin: 0; overflow: hidden;
+      background: var(--bg); color: var(--text);
+      font-family: "Microsoft YaHei", "PingFang SC", Arial, sans-serif;
+    }
+
+    body {
+      background:
+        radial-gradient(circle at 50% 42%, rgba(44, 67, 190, .22), transparent 38%),
+        radial-gradient(circle at 72% 55%, rgba(255, 66, 222, .08), transparent 28%),
+        linear-gradient(180deg, #070b1b 0%, #020410 68%, #010207 100%);
+    }
+
+    .stage { position: relative; width: 100vw; height: 100vh; isolation: isolate; }
+    #space { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: crosshair; touch-action: none; }
+
+    .scanlines {
+      position: absolute; inset: 0; pointer-events: none; opacity: .18;
+      background: repeating-linear-gradient(to bottom, rgba(255,255,255,.035) 0 1px, transparent 1px 5px);
+      mix-blend-mode: screen;
+    }
+
+    .hud {
+      position: absolute; top: 18px; left: 18px; right: 18px; z-index: 5;
+      display: flex; justify-content: space-between; gap: 12px; pointer-events: none;
+    }
+
+    .badge, button, .pill {
+      border: 1px solid rgba(92, 244, 255, .24); border-radius: 8px;
+      background: var(--panel); color: rgba(238,247,255,.92);
+      box-shadow: 0 0 22px rgba(92,244,255,.11); backdrop-filter: blur(10px);
+      padding: 8px 11px; font: inherit; font-size: clamp(11px, 1.7vw, 14px);
+      white-space: nowrap;
+    }
+    .badge strong { color: var(--cyan); text-shadow: 0 0 12px rgba(92,244,255,.78); }
+    .badge span { color: #86ffbf; text-shadow: 0 0 12px rgba(134,255,191,.8); }
+
+    .controls {
+      position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 5;
+      width: min(94vw, 900px); display: flex; justify-content: center; gap: 8px; flex-wrap: wrap;
+      pointer-events: auto;
+    }
+    button { cursor: pointer; pointer-events: auto; }
+    .controlGroup {
+      display: flex; align-items: center; gap: 8px;
+      border: 1px solid rgba(92, 244, 255, .24); border-radius: 8px;
+      background: var(--panel); color: rgba(238,247,255,.92);
+      box-shadow: 0 0 22px rgba(92,244,255,.11); backdrop-filter: blur(10px);
+      padding: 7px 10px; font-size: clamp(11px, 1.7vw, 14px); white-space: nowrap;
+    }
+    .controlGroup input[type="range"] { width: 112px; accent-color: var(--cyan); }
+    .controlGroup select {
+      color: rgba(238,247,255,.94); background: rgba(3, 7, 20, .82);
+      border: 1px solid rgba(92,244,255,.28); border-radius: 6px; padding: 4px 6px;
+    }
+    button:hover { border-color: rgba(92,244,255,.72); box-shadow: 0 0 20px rgba(92,244,255,.22); }
+
+    .showUiBtn {
+      position: absolute; right: 18px; bottom: 18px; z-index: 7;
+      opacity: 0; transform: translateY(8px); pointer-events: none;
+      transition: opacity .18s ease, transform .18s ease;
+    }
+    .stage.uiHidden .hud,
+    .stage.uiHidden .controls,
+    .stage.uiHidden #webcam,
+    .stage.uiHidden #handCanvas { display: none; }
+    .stage.uiHidden .showUiBtn { opacity: 1; transform: translateY(0); pointer-events: auto; }
+
+    #webcam {
+      position: absolute; right: 18px; bottom: 78px; z-index: 4;
+      width: 132px; height: 98px; object-fit: cover; transform: scaleX(-1);
+      opacity: .16; border: 1px solid rgba(255,255,255,.18); border-radius: 8px;
+    }
+    #handCanvas { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 3; transform: scaleX(-1); pointer-events: none; mix-blend-mode: screen; opacity: .8; }
+
+    .vignette { position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 130px rgba(0,0,0,.7); z-index: 2; }
+
+    @media (max-width: 720px) {
+      .hud { top: 10px; left: 10px; right: 10px; }
+      .badge:first-child { display: none; }
+      #webcam { width: 92px; height: 68px; bottom: 88px; right: 10px; }
+      .controls { bottom: 10px; }
+      .pill, button, .controlGroup { padding: 7px 8px; } .controlGroup input[type="range"] { width: 92px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="stage" id="stage">
+    <canvas id="space"></canvas>
+    <canvas id="handCanvas"></canvas>
+    <video id="webcam" autoplay playsinline muted></video>
+    <div class="scanlines"></div>
+    <div class="vignette"></div>
+
+    <div class="hud">
+      <div class="badge"><strong>Gesture Nebula</strong> high performance mode</div>
+      <div class="badge">状态：<span id="modeText">张开散星云</span>　FPS：<span id="fpsText">--</span></div>
+    </div>
+
+    <div class="controls">
+      <button id="cameraBtn">开启摄像头手势</button>
+      <div class="pill">捏合：聚成发光球</div>
+      <div class="pill">张开：散成星云</div>
+            <label class="controlGroup">旋转速度 <input title="0 为关闭旋转" id="spinSpeed" type="range" min="0" max="3" value="0" step="0.05"><span id="spinSpeedText">0.00</span></label>
+      <label class="controlGroup">方向 <select id="spinDirection"><option value="1">顺时针</option><option value="-1">逆时针</option></select></label>
+      <div class="pill">握拳/双击：临时加速旋转</div>
+            <div class="pill">按住鼠标可模拟捏合</div>
+      <button id="hideUiBtn">隐藏 UI</button>
+    </div>
+    <button class="showUiBtn" id="showUiBtn">显示 UI</button>
+  </main>
+
+  <script type="module">
+    const canvas = document.querySelector('#space');
+    const ctx = canvas.getContext('2d', { alpha: false });
+    const handCanvas = document.querySelector('#handCanvas');
+    const hctx = handCanvas.getContext('2d');
+    const modeText = document.querySelector('#modeText');
+    const fpsText = document.querySelector('#fpsText');
+    const cameraBtn = document.querySelector('#cameraBtn');
+    const controls = document.querySelector('.controls');
+    const hud = document.querySelector('.hud');
+    const hideUiBtn = document.querySelector('#hideUiBtn');
+    const showUiBtn = document.querySelector('#showUiBtn');
+    const spinSpeed = document.querySelector('#spinSpeed');
+    const spinSpeedText = document.querySelector('#spinSpeedText');
+    const spinDirection = document.querySelector('#spinDirection');
+    const video = document.querySelector('#webcam');
+    const stage = document.querySelector('#stage');
+
+    let w = 0, h = 0, dpr = 1;
+    let mode = 'open';
+    let spinBoost = 0;
+    let rotationSpeed = 0;
+    let rotationDirection = 1;
+    let lastTime = performance.now();
+    let fpsSampleTime = lastTime;
+    let fpsFrames = 0;
+    let quality = 1;
+    let visibleCount = 720;
+    const maxParticles = 900;
+    const backgroundCanvas = document.createElement('canvas');
+    const bgCtx = backgroundCanvas.getContext('2d');
+    const particles = [];
+    const pointer = { x: .56, y: .5, tx: .56, ty: .5, active: false };
+
+    function rand(min, max) { return min + Math.random() * (max - min); }
+
+    function makeParticle(p = {}) {
+      const a = rand(0, Math.PI * 2);
+      const r = Math.pow(Math.random(), .48);
+      const arm = Math.sin(a * 3 + r * 8) * .22;
+      p.homeX = Math.cos(a + arm) * r;
+      p.homeY = Math.sin(a - arm) * r * .52;
+      p.homeZ = rand(-1, 1);
+      p.x = p.homeX * rand(.82, 1.12);
+      p.y = p.homeY * rand(.82, 1.12);
+      p.z = p.homeZ;
+      p.vx = p.vy = p.vz = 0;
+      p.size = rand(.75, 2.35);
+      p.hot = Math.random() > .88;
+      p.hue = Math.random() < .75 ? rand(223, 246) : rand(266, 294);
+      p.phase = rand(0, Math.PI * 2);
+      p.twinkle = rand(.55, 1.75);
+      return p;
+    }
+    for (let i = 0; i < maxParticles; i++) particles.push(makeParticle());
+
+    function resize() {
+      dpr = 1;
+      w = innerWidth; h = innerHeight;
+      canvas.width = Math.floor(w * dpr); canvas.height = Math.floor(h * dpr);
+      handCanvas.width = canvas.width; handCanvas.height = canvas.height;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      hctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      visibleCount = Math.min(maxParticles, Math.round((w * h) / 2300));
+      buildBackground();
+    }
+    addEventListener('resize', resize); resize();
+
+    function setMode(next) {
+      mode = next;
+      modeText.textContent = next === 'pinch' ? '捏合聚发光球' : next === 'fist' ? '握拳旋转星系' : '张开散星云';
+    }
+
+    function project(p) {
+      const depth = 1.78 + p.z * .5;
+      const s = 1 / depth;
+      return { x: w * .5 + p.x * w * .46 * s, y: h * .52 + p.y * h * .72 * s, s };
+    }
+
+    function buildBackground() {
+      backgroundCanvas.width = Math.max(1, Math.floor(w));
+      backgroundCanvas.height = Math.max(1, Math.floor(h));
+      bgCtx.setTransform(1, 0, 0, 1, 0, 0);
+      const bg = bgCtx.createRadialGradient(w*.54, h*.5, 0, w*.54, h*.5, Math.max(w,h)*.72);
+      bg.addColorStop(0, '#132170'); bg.addColorStop(.45, '#071248'); bg.addColorStop(1, '#020410');
+      bgCtx.fillStyle = bg;
+      bgCtx.fillRect(0, 0, w, h);
+      bgCtx.globalAlpha = .13;
+      bgCtx.strokeStyle = 'rgba(79, 116, 255, .28)';
+      bgCtx.lineWidth = 1;
+      bgCtx.beginPath();
+      for (let x = -h; x < w + h; x += 64) {
+        bgCtx.moveTo(x, h);
+        bgCtx.lineTo(x + h * .42, 0);
+      }
+      bgCtx.stroke();
+      bgCtx.globalAlpha = 1;
+    }
+
+    function drawBackground() {
+      ctx.drawImage(backgroundCanvas, 0, 0, w, h);
+    }
+
+    function glow(cx, cy, power) {
+      const r = Math.min(w, h) * (.22 + power * .05);
+      const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+      g.addColorStop(0, `rgba(255,255,255,${.34 * power})`);
+      g.addColorStop(.16, `rgba(92,244,255,${.34 * power})`);
+      g.addColorStop(.52, `rgba(77,92,255,${.17 * power})`);
+      g.addColorStop(1, 'rgba(77,92,255,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+    }
+
+    function drawOrb(cx, cy, power) {
+      const r = Math.min(w, h) * (.008 + power * .004);
+      ctx.fillStyle = 'rgba(255,255,255,.96)';
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(126,238,255,' + (0.22 + power * 0.18) + ')';
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(cx, cy, r * (2.15 + Math.sin(performance.now()*.008)*.22), 0, Math.PI * 2); ctx.stroke();
+    }
+
+    function frame(now) {
+      const dt = Math.min(.033, (now - lastTime) / 1000 || .016);
+      lastTime = now;
+      const time = now * .001;
+      spinBoost *= Math.pow(.95, dt * 60);
+
+      fpsFrames++;
+      if (now - fpsSampleTime > 500) {
+        const fps = Math.round(fpsFrames * 1000 / (now - fpsSampleTime));
+        fpsText.textContent = fps;
+        quality = fps < 50 ? Math.max(.42, quality - .12) : fps > 57 ? Math.min(1, quality + .05) : quality;
+        fpsFrames = 0; fpsSampleTime = now;
+      }
+
+      drawBackground();
+      pointer.x += (pointer.tx - pointer.x) * .42;
+      pointer.y += (pointer.ty - pointer.y) * .42;
+      const cx = pointer.x * w, cy = pointer.y * h;
+      const pinch = mode === 'pinch';
+      const fist = mode === 'fist';
+      glow(cx, cy, pinch ? 1.35 : fist ? 1 : .65);
+
+      ctx.globalCompositeOperation = 'lighter';
+      const count = Math.floor(visibleCount * quality);
+      const baseSpin = rotationSpeed * 0.018;
+      const gestureSpin = fist ? rotationSpeed * 0.02 : 0;
+      const spin = (baseSpin + gestureSpin + spinBoost) * rotationDirection;
+      const cos = Math.cos(spin), sin = Math.sin(spin);
+      const dotScale = pinch ? 1.75 : 1;
+
+      for (let i = 0; i < count; i++) {
+        const p = particles[i];
+        const hx = p.homeX * cos - p.homeY * sin;
+        const hy = p.homeX * sin + p.homeY * cos;
+        p.homeX = hx; p.homeY = hy;
+
+        let tx = p.homeX, ty = p.homeY, tz = p.homeZ;
+        if (pinch) {
+          const px = (pointer.x - .5) * 1.9;
+          const py = (pointer.y - .52) * 1.33;
+          const pulse = .11 + Math.sin(time * 7 + p.phase) * .022;
+          tx = px + Math.cos(p.phase) * pulse;
+          ty = py + Math.sin(p.phase) * pulse;
+          tz = Math.sin(p.phase * 2 + time * 2) * .16;
+        } else if (fist) {
+          tx *= .72 + Math.sin(time * 2 + p.phase) * .05;
+          ty *= .72 + Math.cos(time * 2 + p.phase) * .05;
+        } else {
+          tx += Math.sin(time * .55 + p.phase) * .035;
+          ty += Math.cos(time * .45 + p.phase) * .024;
+          tz += Math.sin(time * .35 + p.phase) * .22;
+        }
+
+        const pull = pinch ? .075 : .015;
+        p.vx = (p.vx + (tx - p.x) * pull) * .84;
+        p.vy = (p.vy + (ty - p.y) * pull) * .84;
+        p.vz = (p.vz + (tz - p.z) * (pinch ? .04 : .012)) * .88;
+        p.x += p.vx * dt * 60; p.y += p.vy * dt * 60; p.z += p.vz * dt * 60;
+
+        const q = project(p);
+        const flicker = .5 + Math.sin(time * 8 * p.twinkle + p.phase) * .5;
+        const size = Math.max(.55, p.size * q.s * dotScale * (.84 + flicker * .56));
+        ctx.fillStyle = `hsla(${p.hue}, 100%, ${p.hot ? 72 : 61}%, ${.28 + flicker * .62})`;
+        ctx.beginPath(); ctx.arc(q.x, q.y, size, 0, Math.PI * 2); ctx.fill();
+
+        if (p.hot && quality > .72) {
+          ctx.fillStyle = `hsla(${p.hue}, 100%, 66%, .08)`;
+          ctx.beginPath(); ctx.arc(q.x, q.y, size * 4.8, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+      ctx.globalCompositeOperation = 'source-over';
+      drawOrb(cx, cy, pinch ? 1.3 : .72);
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+
+        function isUiEvent(e) {
+      return Boolean(e.target.closest('.controls, .hud, .showUiBtn, button, input, select, label'));
+    }
+
+    function pointFromEvent(e) {
+      pointer.tx = e.clientX / w;
+      pointer.ty = e.clientY / h;
+    }
+    stage.addEventListener('pointerdown', e => { if (isUiEvent(e)) return; pointFromEvent(e); pointer.active = true; setMode('pinch'); stage.setPointerCapture?.(e.pointerId); });
+    stage.addEventListener('pointermove', e => { if (!isUiEvent(e)) pointFromEvent(e); });
+    stage.addEventListener('pointerup', () => { pointer.active = false; setMode('open'); });
+    stage.addEventListener('dblclick', e => { if (isUiEvent(e)) return; setMode('fist'); spinBoost = rotationSpeed > 0 ? .07 * rotationSpeed : 0; setTimeout(() => { if (!pointer.active) setMode('open'); }, 1800); });
+
+    async function enableCameraGesture() {
+      cameraBtn.textContent = '正在加载手势模型...';
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 320, height: 240 }, audio: false });
+        video.srcObject = stream;
+        await video.play();
+        const vision = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.20/vision_bundle.mjs');
+        const fileset = await vision.FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.20/wasm');
+        const landmarker = await vision.HandLandmarker.createFromOptions(fileset, {
+          baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task' },
+          runningMode: 'VIDEO', numHands: 1
+        });
+        cameraBtn.textContent = '摄像头手势已开启';
+        let lastVideoTime = -1;
+        let lastDetectAt = 0;
+        function loop() {
+          const now = performance.now();
+          if (video.currentTime !== lastVideoTime && now - lastDetectAt > 50) {
+            lastVideoTime = video.currentTime;
+            lastDetectAt = now;
+            const res = landmarker.detectForVideo(video, now);
+            hctx.clearRect(0, 0, w, h);
+            if (res.landmarks && res.landmarks[0]) applyHand(res.landmarks[0]);
+          }
+          requestAnimationFrame(loop);
+        }
+        loop();
+      } catch (err) {
+        console.error(err);
+        cameraBtn.textContent = '摄像头不可用：' + (err.name || '未知错误');
+      }
+    }
+
+    function dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
+    function applyHand(lm) {
+      const index = lm[8], thumb = lm[4], wrist = lm[0];
+      pointer.tx = 1 - index.x;
+      pointer.ty = index.y;
+      const pinchD = dist(index, thumb);
+      const tips = [8, 12, 16, 20].map(i => lm[i]);
+      const fistScore = tips.reduce((sum, p) => sum + dist(p, wrist), 0) / 4;
+      if (pinchD < .055) setMode('pinch');
+      else if (fistScore < .23) { setMode('fist'); spinBoost = Math.max(spinBoost, rotationSpeed > 0 ? .025 * rotationSpeed : 0); }
+      else setMode('open');
+
+      hctx.save();
+      hctx.strokeStyle = 'rgba(103, 238, 255, .52)'; hctx.fillStyle = 'rgba(255,255,255,.78)'; hctx.lineWidth = 2;
+      for (const p of lm) { hctx.beginPath(); hctx.arc((1 - p.x) * w, p.y * h, 3, 0, Math.PI * 2); hctx.fill(); }
+      [[0,1,2,3,4],[0,5,6,7,8],[5,9,13,17,0],[9,10,11,12],[13,14,15,16],[17,18,19,20]].forEach(chain => {
+        hctx.beginPath();
+        chain.forEach((i, n) => { const p = lm[i]; const x = (1 - p.x) * w, y = p.y * h; if (n) hctx.lineTo(x,y); else hctx.moveTo(x,y); });
+        hctx.stroke();
+      });
+      hctx.restore();
+    }
+        spinSpeed.addEventListener('input', () => {
+      rotationSpeed = Number(spinSpeed.value);
+      spinSpeedText.textContent = rotationSpeed.toFixed(2);
+    });
+        spinDirection.addEventListener('change', () => {
+      rotationDirection = Number(spinDirection.value);
+    });
+    [controls, hud, showUiBtn].forEach(el => {
+      el.addEventListener('pointerdown', e => e.stopPropagation());
+      el.addEventListener('pointermove', e => e.stopPropagation());
+      el.addEventListener('pointerup', e => e.stopPropagation());
+      el.addEventListener('click', e => e.stopPropagation());
+      el.addEventListener('dblclick', e => e.stopPropagation());
+    });
+    hideUiBtn.addEventListener('click', () => stage.classList.add('uiHidden'));
+    showUiBtn.addEventListener('click', () => stage.classList.remove('uiHidden'));
+    cameraBtn.addEventListener('click', enableCameraGesture);
+    setTimeout(() => { if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') enableCameraGesture(); }, 600);
+  </script>
+</body>
+</html>
+
+
+
+
