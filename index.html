@@ -1,422 +1,869 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="zh-CN">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>手势星空粒子交互</title>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Codex | 把想法推进到代码里</title>
   <style>
     :root {
-      --cyan: #5cf4ff;
-      --blue: #355dff;
-      --violet: #8a4dff;
-      --pink: #ff42de;
-      --bg: #020410;
-      --panel: rgba(5, 9, 24, 0.62);
-      --text: #eef7ff;
+      --bg: #f5f1e9;
+      --ink: #171512;
+      --muted: #70685d;
+      --line: rgba(23, 21, 18, .13);
+      --panel: rgba(255, 252, 246, .68);
+      --accent: #1b6f68;
+      --accent-2: #d65f36;
+      --deep: #0d2f31;
+      --shadow: 0 24px 70px rgba(29, 25, 18, .16);
+      --ease: cubic-bezier(.2, .8, .2, 1);
     }
 
     * { box-sizing: border-box; }
-    html, body {
-      width: 100%; height: 100%; margin: 0; overflow: hidden;
-      background: var(--bg); color: var(--text);
-      font-family: "Microsoft YaHei", "PingFang SC", Arial, sans-serif;
-    }
-
+    html { scroll-behavior: smooth; }
     body {
+      margin: 0;
+      color: var(--ink);
       background:
-        radial-gradient(circle at 50% 42%, rgba(44, 67, 190, .22), transparent 38%),
-        radial-gradient(circle at 72% 55%, rgba(255, 66, 222, .08), transparent 28%),
-        linear-gradient(180deg, #070b1b 0%, #020410 68%, #010207 100%);
+        radial-gradient(circle at 80% 12%, rgba(214, 95, 54, .16), transparent 28rem),
+        radial-gradient(circle at 8% 20%, rgba(27, 111, 104, .13), transparent 24rem),
+        linear-gradient(135deg, #fbf8f1, var(--bg) 48%, #eee5d6);
+      font-family: "Inter", "SF Pro Display", "PingFang SC", "Microsoft YaHei", Arial, sans-serif;
+      overflow-x: hidden;
     }
 
-    .stage { position: relative; width: 100vw; height: 100vh; isolation: isolate; }
-    #space { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: crosshair; touch-action: none; }
-
-    .scanlines {
-      position: absolute; inset: 0; pointer-events: none; opacity: .18;
-      background: repeating-linear-gradient(to bottom, rgba(255,255,255,.035) 0 1px, transparent 1px 5px);
-      mix-blend-mode: screen;
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 4;
+      background-image:
+        linear-gradient(rgba(23, 21, 18, .035) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(23, 21, 18, .035) 1px, transparent 1px);
+      background-size: 42px 42px;
+      mask-image: linear-gradient(to bottom, rgba(0,0,0,.72), transparent 72%);
     }
 
-    .hud {
-      position: absolute; top: 18px; left: 18px; right: 18px; z-index: 5;
-      display: flex; justify-content: space-between; gap: 12px; pointer-events: none;
+    .grain {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
+      pointer-events: none;
+      opacity: .18;
+      mix-blend-mode: multiply;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 250 250' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.55'/%3E%3C/svg%3E");
     }
 
-    .badge, button, .pill {
-      border: 1px solid rgba(92, 244, 255, .24); border-radius: 8px;
-      background: var(--panel); color: rgba(238,247,255,.92);
-      box-shadow: 0 0 22px rgba(92,244,255,.11); backdrop-filter: blur(10px);
-      padding: 8px 11px; font: inherit; font-size: clamp(11px, 1.7vw, 14px);
+    .cursor-glow {
+      position: fixed;
+      width: 28rem;
+      height: 28rem;
+      left: 0;
+      top: 0;
+      z-index: 1;
+      border-radius: 999px;
+      pointer-events: none;
+      transform: translate3d(-50%, -50%, 0);
+      background: radial-gradient(circle, rgba(27,111,104,.18), rgba(214,95,54,.11) 34%, transparent 68%);
+      filter: blur(16px);
+      opacity: .8;
+    }
+
+    #flow {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 0;
+      pointer-events: none;
+      opacity: .72;
+    }
+
+    .shell {
+      position: relative;
+      z-index: 2;
+      width: min(1180px, calc(100% - 40px));
+      margin: 0 auto;
+    }
+
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      backdrop-filter: blur(18px);
+      background: rgba(245, 241, 233, .7);
+      border-bottom: 1px solid rgba(23, 21, 18, .08);
+    }
+
+    .nav {
+      height: 72px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 22px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 760;
+      font-size: 18px;
+    }
+
+    .mark {
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      background: conic-gradient(from 190deg, var(--deep), var(--accent), var(--accent-2), var(--deep));
+      box-shadow: 0 12px 30px rgba(13, 47, 49, .22);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .mark::after {
+      content: "";
+      position: absolute;
+      inset: 7px;
+      border: 1px solid rgba(255,255,255,.75);
+      border-radius: 5px;
+    }
+
+    nav {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    nav a, .ghost {
+      color: inherit;
+      text-decoration: none;
+      padding: 9px 12px;
+      border-radius: 8px;
+      transition: background .25s ease, color .25s ease, transform .25s ease;
+    }
+
+    nav a:hover, .ghost:hover {
+      background: rgba(23, 21, 18, .07);
+      color: var(--ink);
+      transform: translateY(-1px);
+    }
+
+    .hero {
+      min-height: calc(100vh - 72px);
+      display: grid;
+      grid-template-columns: minmax(0, 1.02fr) minmax(320px, .98fr);
+      gap: 54px;
+      align-items: center;
+      padding: 76px 0 88px;
+    }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      color: var(--deep);
+      font-size: 14px;
+      line-height: 1;
+      padding: 8px 11px;
+      border: 1px solid rgba(13, 47, 49, .14);
+      border-radius: 999px;
+      background: rgba(255, 252, 246, .55);
+      box-shadow: 0 10px 30px rgba(13, 47, 49, .08);
+    }
+
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      background: var(--accent-2);
+      box-shadow: 0 0 0 6px rgba(214, 95, 54, .12);
+    }
+
+    h1 {
+      margin: 24px 0 20px;
+      max-width: 760px;
+      font-size: clamp(46px, 8vw, 96px);
+      line-height: .96;
+      letter-spacing: 0;
+      font-weight: 820;
+    }
+
+    .lead {
+      max-width: 620px;
+      color: #4e473e;
+      font-size: clamp(17px, 2vw, 22px);
+      line-height: 1.7;
+      margin: 0 0 34px;
+    }
+
+    .hero-actions {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 48px;
+      padding: 0 18px;
+      border: 1px solid var(--ink);
+      border-radius: 8px;
+      color: #fff;
+      background: var(--ink);
+      text-decoration: none;
+      font-weight: 700;
+      box-shadow: 0 18px 42px rgba(23, 21, 18, .18);
+      transition: transform .28s var(--ease), box-shadow .28s var(--ease), background .28s ease;
+    }
+
+    .button:hover {
+      transform: translateY(-3px);
+      background: #27231f;
+      box-shadow: 0 24px 56px rgba(23, 21, 18, .24);
+    }
+
+    .ghost {
+      border: 1px solid var(--line);
+      color: var(--ink);
+      background: rgba(255, 252, 246, .48);
+      font-weight: 700;
+      min-height: 48px;
+      display: inline-flex;
+      align-items: center;
+    }
+
+    .proof {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      margin-top: 44px;
+      max-width: 650px;
+    }
+
+    .proof div {
+      border-top: 1px solid var(--line);
+      padding-top: 14px;
+    }
+
+    .proof strong {
+      display: block;
+      font-size: 24px;
+      margin-bottom: 4px;
+    }
+
+    .proof span {
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.45;
+    }
+
+    .product {
+      position: relative;
+      min-height: 590px;
+      perspective: 1300px;
+    }
+
+    .window {
+      position: absolute;
+      inset: 28px 0 auto auto;
+      width: min(100%, 540px);
+      min-height: 464px;
+      border: 1px solid rgba(23, 21, 18, .18);
+      border-radius: 12px;
+      background: rgba(18, 24, 22, .9);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+      transform: rotateX(7deg) rotateY(-11deg) rotateZ(1deg);
+      transform-style: preserve-3d;
+      transition: transform .2s ease;
+    }
+
+    .window::before {
+      content: "";
+      display: block;
+      height: 42px;
+      background: linear-gradient(180deg, rgba(255,255,255,.1), rgba(255,255,255,.02));
+      border-bottom: 1px solid rgba(255,255,255,.1);
+    }
+
+    .traffic {
+      position: absolute;
+      top: 15px;
+      left: 16px;
+      display: flex;
+      gap: 8px;
+    }
+
+    .traffic i {
+      width: 10px;
+      height: 10px;
+      border-radius: 999px;
+      background: #e85b42;
+    }
+
+    .traffic i:nth-child(2) { background: #e8b847; }
+    .traffic i:nth-child(3) { background: #49b375; }
+
+    .terminal {
+      padding: 24px;
+      color: #e8f3eb;
+      font-family: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+      font-size: 14px;
+      line-height: 1.72;
+    }
+
+    .line {
+      display: flex;
+      gap: 12px;
+      border-bottom: 1px solid rgba(255,255,255,.06);
+      padding: 9px 0;
+    }
+
+    .line b {
+      color: #7bd6c9;
+      font-weight: 600;
       white-space: nowrap;
     }
-    .badge strong { color: var(--cyan); text-shadow: 0 0 12px rgba(92,244,255,.78); }
-    .badge span { color: #86ffbf; text-shadow: 0 0 12px rgba(134,255,191,.8); }
 
-    .controls {
-      position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 5;
-      width: min(94vw, 900px); display: flex; justify-content: center; gap: 8px; flex-wrap: wrap;
-      pointer-events: auto;
-    }
-    button { cursor: pointer; pointer-events: auto; }
-    .controlGroup {
-      display: flex; align-items: center; gap: 8px;
-      border: 1px solid rgba(92, 244, 255, .24); border-radius: 8px;
-      background: var(--panel); color: rgba(238,247,255,.92);
-      box-shadow: 0 0 22px rgba(92,244,255,.11); backdrop-filter: blur(10px);
-      padding: 7px 10px; font-size: clamp(11px, 1.7vw, 14px); white-space: nowrap;
-    }
-    .controlGroup input[type="range"] { width: 112px; accent-color: var(--cyan); }
-    .controlGroup select {
-      color: rgba(238,247,255,.94); background: rgba(3, 7, 20, .82);
-      border: 1px solid rgba(92,244,255,.28); border-radius: 6px; padding: 4px 6px;
-    }
-    button:hover { border-color: rgba(92,244,255,.72); box-shadow: 0 0 20px rgba(92,244,255,.22); }
+    .line span { color: rgba(232, 243, 235, .84); }
+    .line.hot span { color: #ffd4b8; }
 
-    .showUiBtn {
-      position: absolute; right: 18px; bottom: 18px; z-index: 7;
-      opacity: 0; transform: translateY(8px); pointer-events: none;
-      transition: opacity .18s ease, transform .18s ease;
+    .suggestion {
+      position: absolute;
+      right: 16px;
+      bottom: 18px;
+      width: min(380px, calc(100% - 32px));
+      border: 1px solid rgba(255,255,255,.13);
+      border-radius: 10px;
+      background: rgba(255, 252, 246, .09);
+      backdrop-filter: blur(12px);
+      color: rgba(255,255,255,.92);
+      padding: 14px;
+      font-family: "Inter", "PingFang SC", sans-serif;
     }
-    .stage.uiHidden .hud,
-    .stage.uiHidden .controls,
-    .stage.uiHidden #webcam,
-    .stage.uiHidden #handCanvas { display: none; }
-    .stage.uiHidden .showUiBtn { opacity: 1; transform: translateY(0); pointer-events: auto; }
 
-    #webcam {
-      position: absolute; right: 18px; bottom: 78px; z-index: 4;
-      width: 132px; height: 98px; object-fit: cover; transform: scaleX(-1);
-      opacity: .16; border: 1px solid rgba(255,255,255,.18); border-radius: 8px;
+    .suggestion small {
+      display: block;
+      color: #8fe0d4;
+      margin-bottom: 8px;
     }
-    #handCanvas { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 3; transform: scaleX(-1); pointer-events: none; mix-blend-mode: screen; opacity: .8; }
 
-    .vignette { position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 130px rgba(0,0,0,.7); z-index: 2; }
+    .floating-note {
+      position: absolute;
+      left: 0;
+      bottom: 64px;
+      width: 245px;
+      border: 1px solid rgba(23, 21, 18, .12);
+      border-radius: 12px;
+      padding: 16px;
+      background: rgba(255, 252, 246, .72);
+      box-shadow: 0 20px 60px rgba(23,21,18,.13);
+      backdrop-filter: blur(18px);
+      animation: float 5.2s ease-in-out infinite;
+    }
 
-    @media (max-width: 720px) {
-      .hud { top: 10px; left: 10px; right: 10px; }
-      .badge:first-child { display: none; }
-      #webcam { width: 92px; height: 68px; bottom: 88px; right: 10px; }
-      .controls { bottom: 10px; }
-      .pill, button, .controlGroup { padding: 7px 8px; } .controlGroup input[type="range"] { width: 92px; }
+    .floating-note strong {
+      display: block;
+      font-size: 14px;
+      margin-bottom: 8px;
+    }
+
+    .floating-note p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.58;
+    }
+
+    @keyframes float {
+      0%, 100% { transform: translate3d(0, 0, 0); }
+      50% { transform: translate3d(0, -16px, 0); }
+    }
+
+    section {
+      padding: 92px 0;
+      border-top: 1px solid rgba(23, 21, 18, .1);
+    }
+
+    .section-title {
+      display: grid;
+      grid-template-columns: minmax(0, .8fr) minmax(320px, 1.1fr);
+      gap: 48px;
+      align-items: end;
+      margin-bottom: 34px;
+    }
+
+    h2 {
+      margin: 0;
+      font-size: clamp(32px, 5vw, 58px);
+      line-height: 1.04;
+      letter-spacing: 0;
+    }
+
+    .section-title p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 17px;
+      line-height: 1.72;
+    }
+
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+    }
+
+    .card {
+      min-height: 260px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 24px;
+      background: rgba(255, 252, 246, .54);
+      box-shadow: 0 18px 54px rgba(23, 21, 18, .08);
+      backdrop-filter: blur(16px);
+      transition: transform .35s var(--ease), box-shadow .35s var(--ease), background .35s ease;
+    }
+
+    .card:hover {
+      transform: translateY(-8px);
+      background: rgba(255, 252, 246, .76);
+      box-shadow: 0 24px 70px rgba(23, 21, 18, .13);
+    }
+
+    .num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      color: #fff;
+      background: var(--deep);
+      font-weight: 780;
+      margin-bottom: 34px;
+    }
+
+    .card h3 {
+      margin: 0 0 12px;
+      font-size: 22px;
+    }
+
+    .card p {
+      margin: 0;
+      color: var(--muted);
+      line-height: 1.7;
+    }
+
+    .workflow {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+
+    .panel {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--panel);
+      backdrop-filter: blur(18px);
+      box-shadow: 0 18px 54px rgba(23,21,18,.09);
+      overflow: hidden;
+    }
+
+    .panel-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .steps { padding: 12px; }
+    .step {
+      display: grid;
+      grid-template-columns: 34px 1fr;
+      gap: 12px;
+      padding: 15px 12px;
+      border-radius: 8px;
+      transition: background .25s ease, transform .25s var(--ease);
+    }
+
+    .step:hover {
+      background: rgba(23, 21, 18, .055);
+      transform: translateX(4px);
+    }
+
+    .step i {
+      width: 24px;
+      height: 24px;
+      border-radius: 7px;
+      background: rgba(27, 111, 104, .13);
+      border: 1px solid rgba(27, 111, 104, .25);
+      margin-top: 2px;
+    }
+
+    .step strong {
+      display: block;
+      margin-bottom: 4px;
+    }
+
+    .step span {
+      color: var(--muted);
+      line-height: 1.55;
+      font-size: 14px;
+    }
+
+    .code-preview {
+      background: #111714;
+      color: #eaf5ee;
+      min-height: 100%;
+      padding: 20px;
+      margin: 0;
+      font: 14px/1.72 "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+      white-space: pre-wrap;
+    }
+
+    .code-preview em {
+      color: #79d6c9;
+      font-style: normal;
+    }
+
+    .code-preview b {
+      color: #ffd0a5;
+      font-weight: 500;
+    }
+
+    .quote {
+      display: grid;
+      grid-template-columns: .9fr 1.1fr;
+      gap: 42px;
+      align-items: center;
+      padding: 38px;
+      border-radius: 12px;
+      background: #162f2e;
+      color: #fff8ed;
+      box-shadow: var(--shadow);
+      overflow: hidden;
+      position: relative;
+    }
+
+    .quote::after {
+      content: "";
+      position: absolute;
+      width: 340px;
+      height: 340px;
+      right: -120px;
+      top: -120px;
+      background: radial-gradient(circle, rgba(214,95,54,.38), transparent 68%);
+    }
+
+    .quote h2 { color: #fff8ed; }
+    .quote p {
+      position: relative;
+      z-index: 1;
+      margin: 0;
+      color: rgba(255, 248, 237, .78);
+      font-size: 18px;
+      line-height: 1.8;
+    }
+
+    footer {
+      padding: 34px 0 46px;
+      color: var(--muted);
+      border-top: 1px solid rgba(23, 21, 18, .1);
+    }
+
+    .footer-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    [data-reveal] {
+      opacity: 0;
+      transform: translateY(26px);
+      transition: opacity .75s var(--ease), transform .75s var(--ease);
+    }
+
+    [data-reveal].visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    @media (max-width: 900px) {
+      nav { display: none; }
+      .hero {
+        grid-template-columns: 1fr;
+        padding-top: 48px;
+        gap: 24px;
+      }
+      .product { min-height: 520px; }
+      .window {
+        position: relative;
+        inset: auto;
+        width: 100%;
+        transform: none;
+      }
+      .floating-note {
+        left: 18px;
+        bottom: -18px;
+      }
+      .section-title, .workflow, .quote {
+        grid-template-columns: 1fr;
+      }
+      .cards {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 560px) {
+      .shell { width: min(100% - 24px, 1180px); }
+      .nav { height: 64px; }
+      .hero { padding-bottom: 58px; }
+      h1 { font-size: 44px; }
+      .proof { grid-template-columns: 1fr; }
+      .terminal, .code-preview { font-size: 12px; }
+      .line { gap: 8px; }
+      .floating-note { display: none; }
+      section { padding: 64px 0; }
+      .quote { padding: 26px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: .01ms !important;
+        animation-iteration-count: 1 !important;
+        scroll-behavior: auto !important;
+        transition-duration: .01ms !important;
+      }
+      .cursor-glow, #flow { display: none; }
     }
   </style>
 </head>
 <body>
-  <main class="stage" id="stage">
-    <canvas id="space"></canvas>
-    <canvas id="handCanvas"></canvas>
-    <video id="webcam" autoplay playsinline muted></video>
-    <div class="scanlines"></div>
-    <div class="vignette"></div>
+  <canvas id="flow" aria-hidden="true"></canvas>
+  <div class="cursor-glow" aria-hidden="true"></div>
+  <div class="grain" aria-hidden="true"></div>
 
-    <div class="hud">
-      <div class="badge"><strong>Gesture Nebula</strong> high performance mode</div>
-      <div class="badge">状态：<span id="modeText">张开散星云</span>　FPS：<span id="fpsText">--</span></div>
+  <header>
+    <div class="shell nav">
+      <div class="brand"><span class="mark" aria-hidden="true"></span>Codex</div>
+      <nav aria-label="页面导航">
+        <a href="#think">怎么帮你</a>
+        <a href="#flowing">工作方式</a>
+        <a href="#team">团队协作</a>
+        <a class="ghost" href="#start">开始使用</a>
+      </nav>
     </div>
+  </header>
 
-    <div class="controls">
-      <button id="cameraBtn">开启摄像头手势</button>
-      <div class="pill">捏合：聚成发光球</div>
-      <div class="pill">张开：散成星云</div>
-            <label class="controlGroup">旋转速度 <input title="0 为关闭旋转" id="spinSpeed" type="range" min="0" max="3" value="0" step="0.05"><span id="spinSpeedText">0.00</span></label>
-      <label class="controlGroup">方向 <select id="spinDirection"><option value="1">顺时针</option><option value="-1">逆时针</option></select></label>
-      <div class="pill">握拳/双击：临时加速旋转</div>
-            <div class="pill">按住鼠标可模拟捏合</div>
-      <button id="hideUiBtn">隐藏 UI</button>
-    </div>
-    <button class="showUiBtn" id="showUiBtn">显示 UI</button>
+  <main>
+    <section class="shell hero" id="start">
+      <div data-reveal>
+        <div class="eyebrow"><span class="dot"></span>代码助手，不抢方向盘</div>
+        <h1>Codex 把需求推进到可运行的代码里。</h1>
+        <p class="lead">它读项目、改文件、跑命令、看报错，然后把过程留在你能审查的位置。适合处理那些不难说清，但真正做起来要跨很多文件的小到中型工程任务。</p>
+        <div class="hero-actions">
+          <a class="button" href="#think">看看它能做什么</a>
+          <a class="ghost" href="#flowing">查看工作流</a>
+        </div>
+        <div class="proof" aria-label="Codex 特点">
+          <div><strong>读上下文</strong><span>先理解仓库结构，再决定从哪里动手。</span></div>
+          <div><strong>真执行</strong><span>能编辑文件、运行测试，也会说明失败原因。</span></div>
+          <div><strong>可审查</strong><span>每一步改动都落在本地项目里。</span></div>
+        </div>
+      </div>
+
+      <div class="product" data-reveal>
+        <div class="window" id="tiltWindow">
+          <div class="traffic"><i></i><i></i><i></i></div>
+          <div class="terminal" aria-label="Codex 终端示意">
+            <div class="line"><b>user</b><span>把登录页的异常状态补齐，别大改样式。</span></div>
+            <div class="line"><b>codex</b><span>我先看路由、表单组件和现有错误处理。</span></div>
+            <div class="line hot"><b>edit</b><span>auth/LoginForm.tsx + login.css</span></div>
+            <div class="line"><b>test</b><span>npm run test -- LoginForm</span></div>
+            <div class="line"><b>result</b><span>新增网络失败、密码错误、加载中三个状态。</span></div>
+          </div>
+          <div class="suggestion">
+            <small>本次建议</small>
+            <div>保留现有表单结构，只把状态机补完整；这样改动小，回归范围也清楚。</div>
+          </div>
+        </div>
+        <aside class="floating-note">
+          <strong>不是生成一段代码就结束</strong>
+          <p>它更像一个会动手的工程同事：先读，再改，再验证，最后告诉你动了哪里。</p>
+        </aside>
+      </div>
+    </section>
+
+    <section class="shell" id="think">
+      <div class="section-title" data-reveal>
+        <h2>把琐碎但关键的工程工作接过去。</h2>
+        <p>Codex 适合处理明确、有边界、需要落地的任务。你给目标，它会在当前项目里找入口，按已有风格完成修改。</p>
+      </div>
+      <div class="cards">
+        <article class="card" data-reveal>
+          <span class="num">1</span>
+          <h3>修 bug</h3>
+          <p>复现问题、定位代码、加保护条件，必要时补测试。它会把假设和验证结果说清楚。</p>
+        </article>
+        <article class="card" data-reveal>
+          <span class="num">2</span>
+          <h3>补功能</h3>
+          <p>从页面、接口到状态处理，按现有架构推进，不为了炫技引入新的复杂度。</p>
+        </article>
+        <article class="card" data-reveal>
+          <span class="num">3</span>
+          <h3>整理代码</h3>
+          <p>清掉重复逻辑、补齐边界、改善命名。目标是让下一次维护更轻，而不是把项目翻新一遍。</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="shell" id="flowing">
+      <div class="section-title" data-reveal>
+        <h2>工作流简单，但不是草率。</h2>
+        <p>它不会只给一段孤立答案，而是围绕仓库里的真实文件工作。你能看到它为什么这么改，也能继续追问每个选择。</p>
+      </div>
+      <div class="workflow">
+        <div class="panel" data-reveal>
+          <div class="panel-head"><span>Codex 的处理顺序</span><span>4 steps</span></div>
+          <div class="steps">
+            <div class="step"><i></i><div><strong>理解目标</strong><span>把你的自然语言请求转成可执行的工程任务。</span></div></div>
+            <div class="step"><i></i><div><strong>阅读项目</strong><span>查看目录、依赖、调用关系和现有代码风格。</span></div></div>
+            <div class="step"><i></i><div><strong>小步修改</strong><span>只动相关文件，尽量减少无关重构和噪音。</span></div></div>
+            <div class="step"><i></i><div><strong>验证结果</strong><span>运行命令、检查输出，把剩余风险直接告诉你。</span></div></div>
+          </div>
+        </div>
+        <div class="panel" data-reveal>
+          <div class="panel-head"><span>一次改动的样子</span><span>local diff</span></div>
+          <pre class="code-preview"><code><em>scope</em>: auth form
+
+<b>changed</b>
+  LoginForm.tsx
+  login.css
+  LoginForm.test.tsx
+
+<b>verified</b>
+  7 tests passed
+  loading state checked
+  server error copied from API message
+
+<em>note</em>
+  No route or API contract changes.</code></pre>
+        </div>
+      </div>
+    </section>
+
+    <section class="shell" id="team">
+      <div class="quote" data-reveal>
+        <h2>它应该让工程师更专注，而不是更忙。</h2>
+        <p>好的代码助手不需要把自己讲得很神。它的价值在于少打断、少绕路、少制造新问题。Codex 更适合做那些你本来就会做，但希望有人先推进一版、跑完验证、整理清楚的工作。</p>
+      </div>
+    </section>
   </main>
 
-  <script type="module">
-    const canvas = document.querySelector('#space');
-    const ctx = canvas.getContext('2d', { alpha: false });
-    const handCanvas = document.querySelector('#handCanvas');
-    const hctx = handCanvas.getContext('2d');
-    const modeText = document.querySelector('#modeText');
-    const fpsText = document.querySelector('#fpsText');
-    const cameraBtn = document.querySelector('#cameraBtn');
-    const controls = document.querySelector('.controls');
-    const hud = document.querySelector('.hud');
-    const hideUiBtn = document.querySelector('#hideUiBtn');
-    const showUiBtn = document.querySelector('#showUiBtn');
-    const spinSpeed = document.querySelector('#spinSpeed');
-    const spinSpeedText = document.querySelector('#spinSpeedText');
-    const spinDirection = document.querySelector('#spinDirection');
-    const video = document.querySelector('#webcam');
-    const stage = document.querySelector('#stage');
+  <footer>
+    <div class="shell footer-row">
+      <span>Codex introduction page</span>
+      <span>Built as a local single-file frontend.</span>
+    </div>
+  </footer>
 
-    let w = 0, h = 0, dpr = 1;
-    let mode = 'open';
-    let spinBoost = 0;
-    let rotationSpeed = 0;
-    let rotationDirection = 1;
-    let lastTime = performance.now();
-    let fpsSampleTime = lastTime;
-    let fpsFrames = 0;
-    let quality = 1;
-    let visibleCount = 720;
-    const maxParticles = 900;
-    const backgroundCanvas = document.createElement('canvas');
-    const bgCtx = backgroundCanvas.getContext('2d');
-    const particles = [];
-    const pointer = { x: .56, y: .5, tx: .56, ty: .5, active: false };
+  <script>
+    const glow = document.querySelector('.cursor-glow');
+    const tiltWindow = document.querySelector('#tiltWindow');
+    const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const pointer = { x: innerWidth * .72, y: innerHeight * .28, tx: innerWidth * .72, ty: innerHeight * .28 };
 
-    function rand(min, max) { return min + Math.random() * (max - min); }
+    window.addEventListener('pointermove', event => {
+      pointer.tx = event.clientX;
+      pointer.ty = event.clientY;
+    }, { passive: true });
 
-    function makeParticle(p = {}) {
-      const a = rand(0, Math.PI * 2);
-      const r = Math.pow(Math.random(), .48);
-      const arm = Math.sin(a * 3 + r * 8) * .22;
-      p.homeX = Math.cos(a + arm) * r;
-      p.homeY = Math.sin(a - arm) * r * .52;
-      p.homeZ = rand(-1, 1);
-      p.x = p.homeX * rand(.82, 1.12);
-      p.y = p.homeY * rand(.82, 1.12);
-      p.z = p.homeZ;
-      p.vx = p.vy = p.vz = 0;
-      p.size = rand(.75, 2.35);
-      p.hot = Math.random() > .88;
-      p.hue = Math.random() < .75 ? rand(223, 246) : rand(266, 294);
-      p.phase = rand(0, Math.PI * 2);
-      p.twinkle = rand(.55, 1.75);
-      return p;
+    function animatePointer() {
+      pointer.x += (pointer.tx - pointer.x) * .11;
+      pointer.y += (pointer.ty - pointer.y) * .11;
+      glow.style.transform = `translate3d(${pointer.x}px, ${pointer.y}px, 0) translate3d(-50%, -50%, 0)`;
+
+      if (tiltWindow && innerWidth > 900) {
+        const rect = tiltWindow.getBoundingClientRect();
+        const px = (pointer.x - rect.left) / rect.width - .5;
+        const py = (pointer.y - rect.top) / rect.height - .5;
+        tiltWindow.style.transform = `rotateX(${7 - py * 4}deg) rotateY(${-11 + px * 5}deg) rotateZ(1deg)`;
+      }
+      requestAnimationFrame(animatePointer);
     }
-    for (let i = 0; i < maxParticles; i++) particles.push(makeParticle());
+
+    if (!prefersReduced) animatePointer();
+
+    const revealObserver = new IntersectionObserver(entries => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add('visible');
+          revealObserver.unobserve(entry.target);
+        }
+      });
+    }, { threshold: .18 });
+
+    document.querySelectorAll('[data-reveal]').forEach((el, index) => {
+      el.style.transitionDelay = `${Math.min(index * 70, 260)}ms`;
+      revealObserver.observe(el);
+    });
+
+    const canvas = document.querySelector('#flow');
+    const ctx = canvas.getContext('2d');
+    let w = 0;
+    let h = 0;
+    let dpr = 1;
+    const particles = Array.from({ length: 76 }, () => ({
+      x: Math.random(),
+      y: Math.random(),
+      s: .35 + Math.random() * 1.3,
+      a: Math.random() * Math.PI * 2,
+      v: .08 + Math.random() * .22
+    }));
 
     function resize() {
-      dpr = 1;
-      w = innerWidth; h = innerHeight;
-      canvas.width = Math.floor(w * dpr); canvas.height = Math.floor(h * dpr);
-      handCanvas.width = canvas.width; handCanvas.height = canvas.height;
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      w = window.innerWidth;
+      h = window.innerHeight;
+      canvas.width = Math.floor(w * dpr);
+      canvas.height = Math.floor(h * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      hctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      visibleCount = Math.min(maxParticles, Math.round((w * h) / 2300));
-      buildBackground();
-    }
-    addEventListener('resize', resize); resize();
-
-    function setMode(next) {
-      mode = next;
-      modeText.textContent = next === 'pinch' ? '捏合聚发光球' : next === 'fist' ? '握拳旋转星系' : '张开散星云';
     }
 
-    function project(p) {
-      const depth = 1.78 + p.z * .5;
-      const s = 1 / depth;
-      return { x: w * .5 + p.x * w * .46 * s, y: h * .52 + p.y * h * .72 * s, s };
-    }
+    window.addEventListener('resize', resize, { passive: true });
+    resize();
 
-    function buildBackground() {
-      backgroundCanvas.width = Math.max(1, Math.floor(w));
-      backgroundCanvas.height = Math.max(1, Math.floor(h));
-      bgCtx.setTransform(1, 0, 0, 1, 0, 0);
-      const bg = bgCtx.createRadialGradient(w*.54, h*.5, 0, w*.54, h*.5, Math.max(w,h)*.72);
-      bg.addColorStop(0, '#132170'); bg.addColorStop(.45, '#071248'); bg.addColorStop(1, '#020410');
-      bgCtx.fillStyle = bg;
-      bgCtx.fillRect(0, 0, w, h);
-      bgCtx.globalAlpha = .13;
-      bgCtx.strokeStyle = 'rgba(79, 116, 255, .28)';
-      bgCtx.lineWidth = 1;
-      bgCtx.beginPath();
-      for (let x = -h; x < w + h; x += 64) {
-        bgCtx.moveTo(x, h);
-        bgCtx.lineTo(x + h * .42, 0);
-      }
-      bgCtx.stroke();
-      bgCtx.globalAlpha = 1;
-    }
-
-    function drawBackground() {
-      ctx.drawImage(backgroundCanvas, 0, 0, w, h);
-    }
-
-    function glow(cx, cy, power) {
-      const r = Math.min(w, h) * (.22 + power * .05);
-      const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
-      g.addColorStop(0, `rgba(255,255,255,${.34 * power})`);
-      g.addColorStop(.16, `rgba(92,244,255,${.34 * power})`);
-      g.addColorStop(.52, `rgba(77,92,255,${.17 * power})`);
-      g.addColorStop(1, 'rgba(77,92,255,0)');
-      ctx.fillStyle = g;
-      ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
-    }
-
-    function drawOrb(cx, cy, power) {
-      const r = Math.min(w, h) * (.008 + power * .004);
-      ctx.fillStyle = 'rgba(255,255,255,.96)';
-      ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = 'rgba(126,238,255,' + (0.22 + power * 0.18) + ')';
-      ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.arc(cx, cy, r * (2.15 + Math.sin(performance.now()*.008)*.22), 0, Math.PI * 2); ctx.stroke();
-    }
-
-    function frame(now) {
-      const dt = Math.min(.033, (now - lastTime) / 1000 || .016);
-      lastTime = now;
-      const time = now * .001;
-      spinBoost *= Math.pow(.95, dt * 60);
-
-      fpsFrames++;
-      if (now - fpsSampleTime > 500) {
-        const fps = Math.round(fpsFrames * 1000 / (now - fpsSampleTime));
-        fpsText.textContent = fps;
-        quality = fps < 50 ? Math.max(.42, quality - .12) : fps > 57 ? Math.min(1, quality + .05) : quality;
-        fpsFrames = 0; fpsSampleTime = now;
-      }
-
-      drawBackground();
-      pointer.x += (pointer.tx - pointer.x) * .42;
-      pointer.y += (pointer.ty - pointer.y) * .42;
-      const cx = pointer.x * w, cy = pointer.y * h;
-      const pinch = mode === 'pinch';
-      const fist = mode === 'fist';
-      glow(cx, cy, pinch ? 1.35 : fist ? 1 : .65);
-
-      ctx.globalCompositeOperation = 'lighter';
-      const count = Math.floor(visibleCount * quality);
-      const baseSpin = rotationSpeed * 0.018;
-      const gestureSpin = fist ? rotationSpeed * 0.02 : 0;
-      const spin = (baseSpin + gestureSpin + spinBoost) * rotationDirection;
-      const cos = Math.cos(spin), sin = Math.sin(spin);
-      const dotScale = pinch ? 1.75 : 1;
-
-      for (let i = 0; i < count; i++) {
-        const p = particles[i];
-        const hx = p.homeX * cos - p.homeY * sin;
-        const hy = p.homeX * sin + p.homeY * cos;
-        p.homeX = hx; p.homeY = hy;
-
-        let tx = p.homeX, ty = p.homeY, tz = p.homeZ;
-        if (pinch) {
-          const px = (pointer.x - .5) * 1.9;
-          const py = (pointer.y - .52) * 1.33;
-          const pulse = .11 + Math.sin(time * 7 + p.phase) * .022;
-          tx = px + Math.cos(p.phase) * pulse;
-          ty = py + Math.sin(p.phase) * pulse;
-          tz = Math.sin(p.phase * 2 + time * 2) * .16;
-        } else if (fist) {
-          tx *= .72 + Math.sin(time * 2 + p.phase) * .05;
-          ty *= .72 + Math.cos(time * 2 + p.phase) * .05;
-        } else {
-          tx += Math.sin(time * .55 + p.phase) * .035;
-          ty += Math.cos(time * .45 + p.phase) * .024;
-          tz += Math.sin(time * .35 + p.phase) * .22;
-        }
-
-        const pull = pinch ? .075 : .015;
-        p.vx = (p.vx + (tx - p.x) * pull) * .84;
-        p.vy = (p.vy + (ty - p.y) * pull) * .84;
-        p.vz = (p.vz + (tz - p.z) * (pinch ? .04 : .012)) * .88;
-        p.x += p.vx * dt * 60; p.y += p.vy * dt * 60; p.z += p.vz * dt * 60;
-
-        const q = project(p);
-        const flicker = .5 + Math.sin(time * 8 * p.twinkle + p.phase) * .5;
-        const size = Math.max(.55, p.size * q.s * dotScale * (.84 + flicker * .56));
-        ctx.fillStyle = `hsla(${p.hue}, 100%, ${p.hot ? 72 : 61}%, ${.28 + flicker * .62})`;
-        ctx.beginPath(); ctx.arc(q.x, q.y, size, 0, Math.PI * 2); ctx.fill();
-
-        if (p.hot && quality > .72) {
-          ctx.fillStyle = `hsla(${p.hue}, 100%, 66%, .08)`;
-          ctx.beginPath(); ctx.arc(q.x, q.y, size * 4.8, 0, Math.PI * 2); ctx.fill();
-        }
-      }
-      ctx.globalCompositeOperation = 'source-over';
-      drawOrb(cx, cy, pinch ? 1.3 : .72);
-      requestAnimationFrame(frame);
-    }
-    requestAnimationFrame(frame);
-
-        function isUiEvent(e) {
-      return Boolean(e.target.closest('.controls, .hud, .showUiBtn, button, input, select, label'));
-    }
-
-    function pointFromEvent(e) {
-      pointer.tx = e.clientX / w;
-      pointer.ty = e.clientY / h;
-    }
-    stage.addEventListener('pointerdown', e => { if (isUiEvent(e)) return; pointFromEvent(e); pointer.active = true; setMode('pinch'); stage.setPointerCapture?.(e.pointerId); });
-    stage.addEventListener('pointermove', e => { if (!isUiEvent(e)) pointFromEvent(e); });
-    stage.addEventListener('pointerup', () => { pointer.active = false; setMode('open'); });
-    stage.addEventListener('dblclick', e => { if (isUiEvent(e)) return; setMode('fist'); spinBoost = rotationSpeed > 0 ? .07 * rotationSpeed : 0; setTimeout(() => { if (!pointer.active) setMode('open'); }, 1800); });
-
-    async function enableCameraGesture() {
-      cameraBtn.textContent = '正在加载手势模型...';
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 320, height: 240 }, audio: false });
-        video.srcObject = stream;
-        await video.play();
-        const vision = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.20/vision_bundle.mjs');
-        const fileset = await vision.FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.20/wasm');
-        const landmarker = await vision.HandLandmarker.createFromOptions(fileset, {
-          baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task' },
-          runningMode: 'VIDEO', numHands: 1
-        });
-        cameraBtn.textContent = '摄像头手势已开启';
-        let lastVideoTime = -1;
-        let lastDetectAt = 0;
-        function loop() {
-          const now = performance.now();
-          if (video.currentTime !== lastVideoTime && now - lastDetectAt > 50) {
-            lastVideoTime = video.currentTime;
-            lastDetectAt = now;
-            const res = landmarker.detectForVideo(video, now);
-            hctx.clearRect(0, 0, w, h);
-            if (res.landmarks && res.landmarks[0]) applyHand(res.landmarks[0]);
-          }
-          requestAnimationFrame(loop);
-        }
-        loop();
-      } catch (err) {
-        console.error(err);
-        cameraBtn.textContent = '摄像头不可用：' + (err.name || '未知错误');
-      }
-    }
-
-    function dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
-    function applyHand(lm) {
-      const index = lm[8], thumb = lm[4], wrist = lm[0];
-      pointer.tx = 1 - index.x;
-      pointer.ty = index.y;
-      const pinchD = dist(index, thumb);
-      const tips = [8, 12, 16, 20].map(i => lm[i]);
-      const fistScore = tips.reduce((sum, p) => sum + dist(p, wrist), 0) / 4;
-      if (pinchD < .055) setMode('pinch');
-      else if (fistScore < .23) { setMode('fist'); spinBoost = Math.max(spinBoost, rotationSpeed > 0 ? .025 * rotationSpeed : 0); }
-      else setMode('open');
-
-      hctx.save();
-      hctx.strokeStyle = 'rgba(103, 238, 255, .52)'; hctx.fillStyle = 'rgba(255,255,255,.78)'; hctx.lineWidth = 2;
-      for (const p of lm) { hctx.beginPath(); hctx.arc((1 - p.x) * w, p.y * h, 3, 0, Math.PI * 2); hctx.fill(); }
-      [[0,1,2,3,4],[0,5,6,7,8],[5,9,13,17,0],[9,10,11,12],[13,14,15,16],[17,18,19,20]].forEach(chain => {
-        hctx.beginPath();
-        chain.forEach((i, n) => { const p = lm[i]; const x = (1 - p.x) * w, y = p.y * h; if (n) hctx.lineTo(x,y); else hctx.moveTo(x,y); });
-        hctx.stroke();
+    function drawFlow(now) {
+      if (prefersReduced) return;
+      ctx.clearRect(0, 0, w, h);
+      const t = now * .00018;
+      particles.forEach(p => {
+        p.a += .002 * p.v;
+        const ox = Math.sin(t * 5 + p.a) * 26;
+        const oy = Math.cos(t * 4 + p.a * 1.7) * 18;
+        const x = ((p.x * w + ox + t * 120 * p.v) % (w + 80)) - 40;
+        const y = p.y * h + oy;
+        const alpha = .08 + Math.sin(t * 7 + p.a) * .025;
+        ctx.beginPath();
+        ctx.fillStyle = `rgba(13, 47, 49, ${alpha})`;
+        ctx.arc(x, y, p.s, 0, Math.PI * 2);
+        ctx.fill();
       });
-      hctx.restore();
+      requestAnimationFrame(drawFlow);
     }
-        spinSpeed.addEventListener('input', () => {
-      rotationSpeed = Number(spinSpeed.value);
-      spinSpeedText.textContent = rotationSpeed.toFixed(2);
-    });
-        spinDirection.addEventListener('change', () => {
-      rotationDirection = Number(spinDirection.value);
-    });
-    [controls, hud, showUiBtn].forEach(el => {
-      el.addEventListener('pointerdown', e => e.stopPropagation());
-      el.addEventListener('pointermove', e => e.stopPropagation());
-      el.addEventListener('pointerup', e => e.stopPropagation());
-      el.addEventListener('click', e => e.stopPropagation());
-      el.addEventListener('dblclick', e => e.stopPropagation());
-    });
-    hideUiBtn.addEventListener('click', () => stage.classList.add('uiHidden'));
-    showUiBtn.addEventListener('click', () => stage.classList.remove('uiHidden'));
-    cameraBtn.addEventListener('click', enableCameraGesture);
-    setTimeout(() => { if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') enableCameraGesture(); }, 600);
+
+    requestAnimationFrame(drawFlow);
   </script>
 </body>
 </html>
-
-
-
-
