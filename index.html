@@ -1,869 +1,821 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Codex | 把想法推进到代码里</title>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>黑墙粒子手势交互</title>
   <style>
     :root {
-      --bg: #f5f1e9;
-      --ink: #171512;
-      --muted: #70685d;
-      --line: rgba(23, 21, 18, .13);
-      --panel: rgba(255, 252, 246, .68);
-      --accent: #1b6f68;
-      --accent-2: #d65f36;
-      --deep: #0d2f31;
-      --shadow: 0 24px 70px rgba(29, 25, 18, .16);
-      --ease: cubic-bezier(.2, .8, .2, 1);
+      --bg: #020204;
+      --panel: rgba(12, 10, 12, 0.68);
+      --line: rgba(255, 62, 62, 0.18);
+      --line-strong: rgba(255, 74, 74, 0.44);
+      --text: #f4efef;
+      --accent: #ff6060;
+      --accent-deep: #6f0b10;
     }
 
     * { box-sizing: border-box; }
-    html { scroll-behavior: smooth; }
+
+    html,
     body {
+      width: 100%;
+      height: 100%;
       margin: 0;
-      color: var(--ink);
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Microsoft YaHei", "PingFang SC", Arial, sans-serif;
+    }
+
+    body {
       background:
-        radial-gradient(circle at 80% 12%, rgba(214, 95, 54, .16), transparent 28rem),
-        radial-gradient(circle at 8% 20%, rgba(27, 111, 104, .13), transparent 24rem),
-        linear-gradient(135deg, #fbf8f1, var(--bg) 48%, #eee5d6);
-      font-family: "Inter", "SF Pro Display", "PingFang SC", "Microsoft YaHei", Arial, sans-serif;
-      overflow-x: hidden;
+        radial-gradient(circle at 50% 48%, rgba(255, 46, 46, 0.04), transparent 30%),
+        radial-gradient(circle at 20% 18%, rgba(255, 70, 70, 0.03), transparent 20%),
+        linear-gradient(180deg, #050505 0%, #020203 55%, #010101 100%);
     }
 
-    body::before {
-      content: "";
-      position: fixed;
-      inset: 0;
-      pointer-events: none;
-      z-index: 4;
-      background-image:
-        linear-gradient(rgba(23, 21, 18, .035) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(23, 21, 18, .035) 1px, transparent 1px);
-      background-size: 42px 42px;
-      mask-image: linear-gradient(to bottom, rgba(0,0,0,.72), transparent 72%);
+    .stage {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      isolation: isolate;
+      user-select: none;
     }
 
-    .grain {
-      position: fixed;
-      inset: 0;
-      z-index: 20;
-      pointer-events: none;
-      opacity: .18;
-      mix-blend-mode: multiply;
-      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 250 250' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.55'/%3E%3C/svg%3E");
-    }
-
-    .cursor-glow {
-      position: fixed;
-      width: 28rem;
-      height: 28rem;
-      left: 0;
-      top: 0;
-      z-index: 1;
-      border-radius: 999px;
-      pointer-events: none;
-      transform: translate3d(-50%, -50%, 0);
-      background: radial-gradient(circle, rgba(27,111,104,.18), rgba(214,95,54,.11) 34%, transparent 68%);
-      filter: blur(16px);
-      opacity: .8;
-    }
-
-    #flow {
-      position: fixed;
+    #space {
+      position: absolute;
       inset: 0;
       width: 100%;
       height: 100%;
-      z-index: 0;
+      display: block;
+      touch-action: none;
+      cursor: crosshair;
+    }
+
+    #handCanvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
       pointer-events: none;
-      opacity: .72;
+      transform: scaleX(-1);
+      mix-blend-mode: screen;
+      opacity: 0.9;
+      z-index: 3;
     }
 
-    .shell {
-      position: relative;
+    #webcam {
+      position: absolute;
+      right: 18px;
+      bottom: 92px;
+      width: 132px;
+      height: 100px;
+      object-fit: cover;
+      transform: scaleX(-1);
+      opacity: 0.14;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 8px;
+      z-index: 4;
+    }
+
+    .bgScan {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background:
+        repeating-linear-gradient(
+          to right,
+          transparent 0,
+          transparent 58px,
+          rgba(255, 56, 56, 0.025) 58px,
+          rgba(255, 56, 56, 0.025) 60px,
+          transparent 60px,
+          transparent 120px
+        );
+      mix-blend-mode: screen;
+      opacity: 0.5;
+      z-index: 1;
+    }
+
+    .vignette {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      box-shadow: inset 0 0 140px rgba(0, 0, 0, 0.8);
       z-index: 2;
-      width: min(1180px, calc(100% - 40px));
-      margin: 0 auto;
     }
 
-    header {
-      position: sticky;
-      top: 0;
-      z-index: 10;
-      backdrop-filter: blur(18px);
-      background: rgba(245, 241, 233, .7);
-      border-bottom: 1px solid rgba(23, 21, 18, .08);
-    }
-
-    .nav {
-      height: 72px;
+    .hud {
+      position: absolute;
+      top: 18px;
+      left: 18px;
+      right: 18px;
       display: flex;
-      align-items: center;
       justify-content: space-between;
-      gap: 22px;
-    }
-
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      font-weight: 760;
-      font-size: 18px;
-    }
-
-    .mark {
-      width: 34px;
-      height: 34px;
-      border-radius: 8px;
-      background: conic-gradient(from 190deg, var(--deep), var(--accent), var(--accent-2), var(--deep));
-      box-shadow: 0 12px 30px rgba(13, 47, 49, .22);
-      position: relative;
-      overflow: hidden;
-    }
-
-    .mark::after {
-      content: "";
-      position: absolute;
-      inset: 7px;
-      border: 1px solid rgba(255,255,255,.75);
-      border-radius: 5px;
-    }
-
-    nav {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      color: var(--muted);
-      font-size: 14px;
-    }
-
-    nav a, .ghost {
-      color: inherit;
-      text-decoration: none;
-      padding: 9px 12px;
-      border-radius: 8px;
-      transition: background .25s ease, color .25s ease, transform .25s ease;
-    }
-
-    nav a:hover, .ghost:hover {
-      background: rgba(23, 21, 18, .07);
-      color: var(--ink);
-      transform: translateY(-1px);
-    }
-
-    .hero {
-      min-height: calc(100vh - 72px);
-      display: grid;
-      grid-template-columns: minmax(0, 1.02fr) minmax(320px, .98fr);
-      gap: 54px;
-      align-items: center;
-      padding: 76px 0 88px;
-    }
-
-    .eyebrow {
-      display: inline-flex;
-      align-items: center;
-      gap: 10px;
-      color: var(--deep);
-      font-size: 14px;
-      line-height: 1;
-      padding: 8px 11px;
-      border: 1px solid rgba(13, 47, 49, .14);
-      border-radius: 999px;
-      background: rgba(255, 252, 246, .55);
-      box-shadow: 0 10px 30px rgba(13, 47, 49, .08);
-    }
-
-    .dot {
-      width: 7px;
-      height: 7px;
-      border-radius: 999px;
-      background: var(--accent-2);
-      box-shadow: 0 0 0 6px rgba(214, 95, 54, .12);
-    }
-
-    h1 {
-      margin: 24px 0 20px;
-      max-width: 760px;
-      font-size: clamp(46px, 8vw, 96px);
-      line-height: .96;
-      letter-spacing: 0;
-      font-weight: 820;
-    }
-
-    .lead {
-      max-width: 620px;
-      color: #4e473e;
-      font-size: clamp(17px, 2vw, 22px);
-      line-height: 1.7;
-      margin: 0 0 34px;
-    }
-
-    .hero-actions {
-      display: flex;
-      align-items: center;
-      flex-wrap: wrap;
       gap: 12px;
+      pointer-events: none;
+      z-index: 5;
     }
 
-    .button {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      min-height: 48px;
-      padding: 0 18px;
-      border: 1px solid var(--ink);
+    .badge,
+    .pill,
+    button,
+    .controlGroup {
+      border: 1px solid rgba(255, 90, 90, 0.24);
       border-radius: 8px;
-      color: #fff;
-      background: var(--ink);
-      text-decoration: none;
-      font-weight: 700;
-      box-shadow: 0 18px 42px rgba(23, 21, 18, .18);
-      transition: transform .28s var(--ease), box-shadow .28s var(--ease), background .28s ease;
-    }
-
-    .button:hover {
-      transform: translateY(-3px);
-      background: #27231f;
-      box-shadow: 0 24px 56px rgba(23, 21, 18, .24);
-    }
-
-    .ghost {
-      border: 1px solid var(--line);
-      color: var(--ink);
-      background: rgba(255, 252, 246, .48);
-      font-weight: 700;
-      min-height: 48px;
-      display: inline-flex;
-      align-items: center;
-    }
-
-    .proof {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 12px;
-      margin-top: 44px;
-      max-width: 650px;
-    }
-
-    .proof div {
-      border-top: 1px solid var(--line);
-      padding-top: 14px;
-    }
-
-    .proof strong {
-      display: block;
-      font-size: 24px;
-      margin-bottom: 4px;
-    }
-
-    .proof span {
-      color: var(--muted);
-      font-size: 13px;
-      line-height: 1.45;
-    }
-
-    .product {
-      position: relative;
-      min-height: 590px;
-      perspective: 1300px;
-    }
-
-    .window {
-      position: absolute;
-      inset: 28px 0 auto auto;
-      width: min(100%, 540px);
-      min-height: 464px;
-      border: 1px solid rgba(23, 21, 18, .18);
-      border-radius: 12px;
-      background: rgba(18, 24, 22, .9);
-      box-shadow: var(--shadow);
-      overflow: hidden;
-      transform: rotateX(7deg) rotateY(-11deg) rotateZ(1deg);
-      transform-style: preserve-3d;
-      transition: transform .2s ease;
-    }
-
-    .window::before {
-      content: "";
-      display: block;
-      height: 42px;
-      background: linear-gradient(180deg, rgba(255,255,255,.1), rgba(255,255,255,.02));
-      border-bottom: 1px solid rgba(255,255,255,.1);
-    }
-
-    .traffic {
-      position: absolute;
-      top: 15px;
-      left: 16px;
-      display: flex;
-      gap: 8px;
-    }
-
-    .traffic i {
-      width: 10px;
-      height: 10px;
-      border-radius: 999px;
-      background: #e85b42;
-    }
-
-    .traffic i:nth-child(2) { background: #e8b847; }
-    .traffic i:nth-child(3) { background: #49b375; }
-
-    .terminal {
-      padding: 24px;
-      color: #e8f3eb;
-      font-family: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
-      font-size: 14px;
-      line-height: 1.72;
-    }
-
-    .line {
-      display: flex;
-      gap: 12px;
-      border-bottom: 1px solid rgba(255,255,255,.06);
-      padding: 9px 0;
-    }
-
-    .line b {
-      color: #7bd6c9;
-      font-weight: 600;
+      background: var(--panel);
+      color: rgba(244, 239, 239, 0.94);
+      box-shadow: 0 0 18px rgba(255, 82, 82, 0.08);
+      backdrop-filter: blur(10px);
+      font: inherit;
+      font-size: clamp(11px, 1.6vw, 14px);
       white-space: nowrap;
     }
 
-    .line span { color: rgba(232, 243, 235, .84); }
-    .line.hot span { color: #ffd4b8; }
+    .badge {
+      padding: 8px 11px;
+    }
 
-    .suggestion {
+    .badge strong {
+      color: #ff8a8a;
+      text-shadow: 0 0 10px rgba(255, 74, 74, 0.42);
+    }
+
+    .badge span {
+      color: #ffb1b1;
+    }
+
+    .controls {
       position: absolute;
-      right: 16px;
+      left: 50%;
       bottom: 18px;
-      width: min(380px, calc(100% - 32px));
-      border: 1px solid rgba(255,255,255,.13);
-      border-radius: 10px;
-      background: rgba(255, 252, 246, .09);
-      backdrop-filter: blur(12px);
-      color: rgba(255,255,255,.92);
-      padding: 14px;
-      font-family: "Inter", "PingFang SC", sans-serif;
-    }
-
-    .suggestion small {
-      display: block;
-      color: #8fe0d4;
-      margin-bottom: 8px;
-    }
-
-    .floating-note {
-      position: absolute;
-      left: 0;
-      bottom: 64px;
-      width: 245px;
-      border: 1px solid rgba(23, 21, 18, .12);
-      border-radius: 12px;
-      padding: 16px;
-      background: rgba(255, 252, 246, .72);
-      box-shadow: 0 20px 60px rgba(23,21,18,.13);
-      backdrop-filter: blur(18px);
-      animation: float 5.2s ease-in-out infinite;
-    }
-
-    .floating-note strong {
-      display: block;
-      font-size: 14px;
-      margin-bottom: 8px;
-    }
-
-    .floating-note p {
-      margin: 0;
-      color: var(--muted);
-      font-size: 13px;
-      line-height: 1.58;
-    }
-
-    @keyframes float {
-      0%, 100% { transform: translate3d(0, 0, 0); }
-      50% { transform: translate3d(0, -16px, 0); }
-    }
-
-    section {
-      padding: 92px 0;
-      border-top: 1px solid rgba(23, 21, 18, .1);
-    }
-
-    .section-title {
-      display: grid;
-      grid-template-columns: minmax(0, .8fr) minmax(320px, 1.1fr);
-      gap: 48px;
-      align-items: end;
-      margin-bottom: 34px;
-    }
-
-    h2 {
-      margin: 0;
-      font-size: clamp(32px, 5vw, 58px);
-      line-height: 1.04;
-      letter-spacing: 0;
-    }
-
-    .section-title p {
-      margin: 0;
-      color: var(--muted);
-      font-size: 17px;
-      line-height: 1.72;
-    }
-
-    .cards {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 14px;
-    }
-
-    .card {
-      min-height: 260px;
-      border: 1px solid var(--line);
-      border-radius: 8px;
-      padding: 24px;
-      background: rgba(255, 252, 246, .54);
-      box-shadow: 0 18px 54px rgba(23, 21, 18, .08);
-      backdrop-filter: blur(16px);
-      transition: transform .35s var(--ease), box-shadow .35s var(--ease), background .35s ease;
-    }
-
-    .card:hover {
-      transform: translateY(-8px);
-      background: rgba(255, 252, 246, .76);
-      box-shadow: 0 24px 70px rgba(23, 21, 18, .13);
-    }
-
-    .num {
-      display: inline-flex;
-      align-items: center;
+      transform: translateX(-50%);
+      width: min(94vw, 980px);
+      display: flex;
       justify-content: center;
-      width: 34px;
-      height: 34px;
-      border-radius: 8px;
-      color: #fff;
-      background: var(--deep);
-      font-weight: 780;
-      margin-bottom: 34px;
-    }
-
-    .card h3 {
-      margin: 0 0 12px;
-      font-size: 22px;
-    }
-
-    .card p {
-      margin: 0;
-      color: var(--muted);
-      line-height: 1.7;
-    }
-
-    .workflow {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 16px;
-    }
-
-    .panel {
-      border: 1px solid var(--line);
-      border-radius: 8px;
-      background: var(--panel);
-      backdrop-filter: blur(18px);
-      box-shadow: 0 18px 54px rgba(23,21,18,.09);
-      overflow: hidden;
-    }
-
-    .panel-head {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding: 14px 16px;
-      border-bottom: 1px solid var(--line);
-      color: var(--muted);
-      font-size: 13px;
-    }
-
-    .steps { padding: 12px; }
-    .step {
-      display: grid;
-      grid-template-columns: 34px 1fr;
-      gap: 12px;
-      padding: 15px 12px;
-      border-radius: 8px;
-      transition: background .25s ease, transform .25s var(--ease);
-    }
-
-    .step:hover {
-      background: rgba(23, 21, 18, .055);
-      transform: translateX(4px);
-    }
-
-    .step i {
-      width: 24px;
-      height: 24px;
-      border-radius: 7px;
-      background: rgba(27, 111, 104, .13);
-      border: 1px solid rgba(27, 111, 104, .25);
-      margin-top: 2px;
-    }
-
-    .step strong {
-      display: block;
-      margin-bottom: 4px;
-    }
-
-    .step span {
-      color: var(--muted);
-      line-height: 1.55;
-      font-size: 14px;
-    }
-
-    .code-preview {
-      background: #111714;
-      color: #eaf5ee;
-      min-height: 100%;
-      padding: 20px;
-      margin: 0;
-      font: 14px/1.72 "JetBrains Mono", "Cascadia Code", Consolas, monospace;
-      white-space: pre-wrap;
-    }
-
-    .code-preview em {
-      color: #79d6c9;
-      font-style: normal;
-    }
-
-    .code-preview b {
-      color: #ffd0a5;
-      font-weight: 500;
-    }
-
-    .quote {
-      display: grid;
-      grid-template-columns: .9fr 1.1fr;
-      gap: 42px;
-      align-items: center;
-      padding: 38px;
-      border-radius: 12px;
-      background: #162f2e;
-      color: #fff8ed;
-      box-shadow: var(--shadow);
-      overflow: hidden;
-      position: relative;
-    }
-
-    .quote::after {
-      content: "";
-      position: absolute;
-      width: 340px;
-      height: 340px;
-      right: -120px;
-      top: -120px;
-      background: radial-gradient(circle, rgba(214,95,54,.38), transparent 68%);
-    }
-
-    .quote h2 { color: #fff8ed; }
-    .quote p {
-      position: relative;
-      z-index: 1;
-      margin: 0;
-      color: rgba(255, 248, 237, .78);
-      font-size: 18px;
-      line-height: 1.8;
-    }
-
-    footer {
-      padding: 34px 0 46px;
-      color: var(--muted);
-      border-top: 1px solid rgba(23, 21, 18, .1);
-    }
-
-    .footer-row {
-      display: flex;
-      justify-content: space-between;
-      gap: 16px;
+      gap: 8px;
       flex-wrap: wrap;
+      z-index: 5;
+      pointer-events: auto;
     }
 
-    [data-reveal] {
+    .pill,
+    button,
+    .controlGroup {
+      padding: 7px 10px;
+    }
+
+    button {
+      cursor: pointer;
+    }
+
+    button:hover {
+      border-color: rgba(255, 118, 118, 0.7);
+      box-shadow: 0 0 18px rgba(255, 89, 89, 0.16);
+    }
+
+    .controlGroup {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .controlGroup input[type="range"] {
+      width: 112px;
+      accent-color: var(--accent);
+    }
+
+    .controlGroup select {
+      color: rgba(244, 239, 239, 0.96);
+      background: rgba(4, 3, 4, 0.9);
+      border: 1px solid rgba(255, 115, 115, 0.2);
+      border-radius: 6px;
+      padding: 4px 6px;
+    }
+
+    .showUiBtn {
+      position: absolute;
+      right: 18px;
+      bottom: 18px;
+      z-index: 7;
       opacity: 0;
-      transform: translateY(26px);
-      transition: opacity .75s var(--ease), transform .75s var(--ease);
+      transform: translateY(8px);
+      pointer-events: none;
+      transition: opacity 0.16s ease, transform 0.16s ease;
     }
 
-    [data-reveal].visible {
+    .stage.uiHidden .hud,
+    .stage.uiHidden .controls,
+    .stage.uiHidden #webcam,
+    .stage.uiHidden #handCanvas {
+      display: none;
+    }
+
+    .stage.uiHidden .showUiBtn {
       opacity: 1;
       transform: translateY(0);
+      pointer-events: auto;
     }
 
-    @media (max-width: 900px) {
-      nav { display: none; }
-      .hero {
-        grid-template-columns: 1fr;
-        padding-top: 48px;
-        gap: 24px;
+    @media (max-width: 720px) {
+      .hud {
+        top: 10px;
+        left: 10px;
+        right: 10px;
       }
-      .product { min-height: 520px; }
-      .window {
-        position: relative;
-        inset: auto;
-        width: 100%;
-        transform: none;
-      }
-      .floating-note {
-        left: 18px;
-        bottom: -18px;
-      }
-      .section-title, .workflow, .quote {
-        grid-template-columns: 1fr;
-      }
-      .cards {
-        grid-template-columns: 1fr;
-      }
-    }
 
-    @media (max-width: 560px) {
-      .shell { width: min(100% - 24px, 1180px); }
-      .nav { height: 64px; }
-      .hero { padding-bottom: 58px; }
-      h1 { font-size: 44px; }
-      .proof { grid-template-columns: 1fr; }
-      .terminal, .code-preview { font-size: 12px; }
-      .line { gap: 8px; }
-      .floating-note { display: none; }
-      section { padding: 64px 0; }
-      .quote { padding: 26px; }
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-      *, *::before, *::after {
-        animation-duration: .01ms !important;
-        animation-iteration-count: 1 !important;
-        scroll-behavior: auto !important;
-        transition-duration: .01ms !important;
+      .badge:first-child {
+        display: none;
       }
-      .cursor-glow, #flow { display: none; }
+
+      #webcam {
+        width: 92px;
+        height: 68px;
+        bottom: 86px;
+        right: 10px;
+      }
+
+      .controls {
+        bottom: 10px;
+      }
+
+      .pill,
+      button,
+      .controlGroup {
+        padding: 7px 8px;
+      }
+
+      .controlGroup input[type="range"] {
+        width: 92px;
+      }
     }
   </style>
 </head>
 <body>
-  <canvas id="flow" aria-hidden="true"></canvas>
-  <div class="cursor-glow" aria-hidden="true"></div>
-  <div class="grain" aria-hidden="true"></div>
+  <main class="stage" id="stage">
+    <canvas id="space"></canvas>
+    <canvas id="handCanvas"></canvas>
+    <video id="webcam" autoplay playsinline muted></video>
+    <div class="bgScan"></div>
+    <div class="vignette"></div>
 
-  <header>
-    <div class="shell nav">
-      <div class="brand"><span class="mark" aria-hidden="true"></span>Codex</div>
-      <nav aria-label="页面导航">
-        <a href="#think">怎么帮你</a>
-        <a href="#flowing">工作方式</a>
-        <a href="#team">团队协作</a>
-        <a class="ghost" href="#start">开始使用</a>
-      </nav>
+    <div class="hud">
+      <div class="badge"><strong>Black Wall</strong> dark particle field</div>
+      <div class="badge">状态：<span id="modeText">黑墙展开</span>　FPS：<span id="fpsText">--</span></div>
     </div>
-  </header>
 
-  <main>
-    <section class="shell hero" id="start">
-      <div data-reveal>
-        <div class="eyebrow"><span class="dot"></span>代码助手，不抢方向盘</div>
-        <h1>Codex 把需求推进到可运行的代码里。</h1>
-        <p class="lead">它读项目、改文件、跑命令、看报错，然后把过程留在你能审查的位置。适合处理那些不难说清，但真正做起来要跨很多文件的小到中型工程任务。</p>
-        <div class="hero-actions">
-          <a class="button" href="#think">看看它能做什么</a>
-          <a class="ghost" href="#flowing">查看工作流</a>
-        </div>
-        <div class="proof" aria-label="Codex 特点">
-          <div><strong>读上下文</strong><span>先理解仓库结构，再决定从哪里动手。</span></div>
-          <div><strong>真执行</strong><span>能编辑文件、运行测试，也会说明失败原因。</span></div>
-          <div><strong>可审查</strong><span>每一步改动都落在本地项目里。</span></div>
-        </div>
-      </div>
-
-      <div class="product" data-reveal>
-        <div class="window" id="tiltWindow">
-          <div class="traffic"><i></i><i></i><i></i></div>
-          <div class="terminal" aria-label="Codex 终端示意">
-            <div class="line"><b>user</b><span>把登录页的异常状态补齐，别大改样式。</span></div>
-            <div class="line"><b>codex</b><span>我先看路由、表单组件和现有错误处理。</span></div>
-            <div class="line hot"><b>edit</b><span>auth/LoginForm.tsx + login.css</span></div>
-            <div class="line"><b>test</b><span>npm run test -- LoginForm</span></div>
-            <div class="line"><b>result</b><span>新增网络失败、密码错误、加载中三个状态。</span></div>
-          </div>
-          <div class="suggestion">
-            <small>本次建议</small>
-            <div>保留现有表单结构，只把状态机补完整；这样改动小，回归范围也清楚。</div>
-          </div>
-        </div>
-        <aside class="floating-note">
-          <strong>不是生成一段代码就结束</strong>
-          <p>它更像一个会动手的工程同事：先读，再改，再验证，最后告诉你动了哪里。</p>
-        </aside>
-      </div>
-    </section>
-
-    <section class="shell" id="think">
-      <div class="section-title" data-reveal>
-        <h2>把琐碎但关键的工程工作接过去。</h2>
-        <p>Codex 适合处理明确、有边界、需要落地的任务。你给目标，它会在当前项目里找入口，按已有风格完成修改。</p>
-      </div>
-      <div class="cards">
-        <article class="card" data-reveal>
-          <span class="num">1</span>
-          <h3>修 bug</h3>
-          <p>复现问题、定位代码、加保护条件，必要时补测试。它会把假设和验证结果说清楚。</p>
-        </article>
-        <article class="card" data-reveal>
-          <span class="num">2</span>
-          <h3>补功能</h3>
-          <p>从页面、接口到状态处理，按现有架构推进，不为了炫技引入新的复杂度。</p>
-        </article>
-        <article class="card" data-reveal>
-          <span class="num">3</span>
-          <h3>整理代码</h3>
-          <p>清掉重复逻辑、补齐边界、改善命名。目标是让下一次维护更轻，而不是把项目翻新一遍。</p>
-        </article>
-      </div>
-    </section>
-
-    <section class="shell" id="flowing">
-      <div class="section-title" data-reveal>
-        <h2>工作流简单，但不是草率。</h2>
-        <p>它不会只给一段孤立答案，而是围绕仓库里的真实文件工作。你能看到它为什么这么改，也能继续追问每个选择。</p>
-      </div>
-      <div class="workflow">
-        <div class="panel" data-reveal>
-          <div class="panel-head"><span>Codex 的处理顺序</span><span>4 steps</span></div>
-          <div class="steps">
-            <div class="step"><i></i><div><strong>理解目标</strong><span>把你的自然语言请求转成可执行的工程任务。</span></div></div>
-            <div class="step"><i></i><div><strong>阅读项目</strong><span>查看目录、依赖、调用关系和现有代码风格。</span></div></div>
-            <div class="step"><i></i><div><strong>小步修改</strong><span>只动相关文件，尽量减少无关重构和噪音。</span></div></div>
-            <div class="step"><i></i><div><strong>验证结果</strong><span>运行命令、检查输出，把剩余风险直接告诉你。</span></div></div>
-          </div>
-        </div>
-        <div class="panel" data-reveal>
-          <div class="panel-head"><span>一次改动的样子</span><span>local diff</span></div>
-          <pre class="code-preview"><code><em>scope</em>: auth form
-
-<b>changed</b>
-  LoginForm.tsx
-  login.css
-  LoginForm.test.tsx
-
-<b>verified</b>
-  7 tests passed
-  loading state checked
-  server error copied from API message
-
-<em>note</em>
-  No route or API contract changes.</code></pre>
-        </div>
-      </div>
-    </section>
-
-    <section class="shell" id="team">
-      <div class="quote" data-reveal>
-        <h2>它应该让工程师更专注，而不是更忙。</h2>
-        <p>好的代码助手不需要把自己讲得很神。它的价值在于少打断、少绕路、少制造新问题。Codex 更适合做那些你本来就会做，但希望有人先推进一版、跑完验证、整理清楚的工作。</p>
-      </div>
-    </section>
+    <div class="controls">
+      <button id="cameraBtn">开启摄像头手势</button>
+      <div class="pill">张开：黑墙粒子场</div>
+      <div class="pill">捏合：暗红玻璃立方体</div>
+      <label class="controlGroup">旋转速度 <input id="spinSpeed" type="range" min="0" max="3" value="0" step="0.05"><span id="spinSpeedText">0.00</span></label>
+      <label class="controlGroup">方向 <select id="spinDirection"><option value="1">顺时针</option><option value="-1">逆时针</option></select></label>
+      <div class="pill">立方体带粒子震动</div>
+      <button id="hideUiBtn">隐藏 UI</button>
+    </div>
+    <button class="showUiBtn" id="showUiBtn">显示 UI</button>
   </main>
 
-  <footer>
-    <div class="shell footer-row">
-      <span>Codex introduction page</span>
-      <span>Built as a local single-file frontend.</span>
-    </div>
-  </footer>
+  <script type="module">
+    const canvas = document.querySelector('#space');
+    const ctx = canvas.getContext('2d', { alpha: false });
+    const handCanvas = document.querySelector('#handCanvas');
+    const hctx = handCanvas.getContext('2d');
+    const stage = document.querySelector('#stage');
+    const modeText = document.querySelector('#modeText');
+    const fpsText = document.querySelector('#fpsText');
+    const cameraBtn = document.querySelector('#cameraBtn');
+    const hideUiBtn = document.querySelector('#hideUiBtn');
+    const showUiBtn = document.querySelector('#showUiBtn');
+    const spinSpeed = document.querySelector('#spinSpeed');
+    const spinSpeedText = document.querySelector('#spinSpeedText');
+    const spinDirection = document.querySelector('#spinDirection');
+    const video = document.querySelector('#webcam');
 
-  <script>
-    const glow = document.querySelector('.cursor-glow');
-    const tiltWindow = document.querySelector('#tiltWindow');
-    const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const pointer = { x: innerWidth * .72, y: innerHeight * .28, tx: innerWidth * .72, ty: innerHeight * .28 };
-
-    window.addEventListener('pointermove', event => {
-      pointer.tx = event.clientX;
-      pointer.ty = event.clientY;
-    }, { passive: true });
-
-    function animatePointer() {
-      pointer.x += (pointer.tx - pointer.x) * .11;
-      pointer.y += (pointer.ty - pointer.y) * .11;
-      glow.style.transform = `translate3d(${pointer.x}px, ${pointer.y}px, 0) translate3d(-50%, -50%, 0)`;
-
-      if (tiltWindow && innerWidth > 900) {
-        const rect = tiltWindow.getBoundingClientRect();
-        const px = (pointer.x - rect.left) / rect.width - .5;
-        const py = (pointer.y - rect.top) / rect.height - .5;
-        tiltWindow.style.transform = `rotateX(${7 - py * 4}deg) rotateY(${-11 + px * 5}deg) rotateZ(1deg)`;
-      }
-      requestAnimationFrame(animatePointer);
-    }
-
-    if (!prefersReduced) animatePointer();
-
-    const revealObserver = new IntersectionObserver(entries => {
-      entries.forEach(entry => {
-        if (entry.isIntersecting) {
-          entry.target.classList.add('visible');
-          revealObserver.unobserve(entry.target);
-        }
-      });
-    }, { threshold: .18 });
-
-    document.querySelectorAll('[data-reveal]').forEach((el, index) => {
-      el.style.transitionDelay = `${Math.min(index * 70, 260)}ms`;
-      revealObserver.observe(el);
-    });
-
-    const canvas = document.querySelector('#flow');
-    const ctx = canvas.getContext('2d');
+    const pointer = { x: 0.55, y: 0.5, tx: 0.55, ty: 0.5, active: false };
     let w = 0;
     let h = 0;
     let dpr = 1;
-    const particles = Array.from({ length: 76 }, () => ({
-      x: Math.random(),
-      y: Math.random(),
-      s: .35 + Math.random() * 1.3,
-      a: Math.random() * Math.PI * 2,
-      v: .08 + Math.random() * .22
-    }));
+    let lastTime = performance.now();
+    let fpsSampleTime = lastTime;
+    let fpsFrames = 0;
+    let quality = 1;
+    let visibleCount = 480;
+    let rotationSpeed = 0;
+    let rotationDirection = 1;
+    let spinBoost = 0;
+    let gestureMode = 'wall';
+    let gestureBlend = 0;
+    let handEnergy = 0;
+
+    const maxParticles = 640;
+    const bgCanvas = document.createElement('canvas');
+    const bgCtx = bgCanvas.getContext('2d');
+    const particles = [];
+
+    function clamp(v, min, max) {
+      return Math.min(max, Math.max(min, v));
+    }
+
+    function lerp(a, b, t) {
+      return a + (b - a) * t;
+    }
+
+    function rand(min, max) {
+      return min + Math.random() * (max - min);
+    }
+
+    function makeParticle(index) {
+      const cols = 32;
+      const rows = 20;
+      const gx = (index % cols) / (cols - 1) - 0.5;
+      const gy = (Math.floor(index / cols) % rows) / (rows - 1) - 0.5;
+      return {
+        wallX: gx * 1.7 + rand(-0.02, 0.02),
+        wallY: gy * 1.25 + rand(-0.02, 0.02),
+        wallZ: rand(-0.18, 0.18),
+        cubeFace: index % 6,
+        cubeU: rand(-0.5, 0.5),
+        cubeV: rand(-0.5, 0.5),
+        x: rand(-0.4, 0.4),
+        y: rand(-0.4, 0.4),
+        z: rand(-0.2, 0.2),
+        vx: 0,
+        vy: 0,
+        vz: 0,
+        phase: rand(0, Math.PI * 2),
+        wobble: rand(0.4, 1.8),
+        hot: Math.random() > 0.8,
+        size: rand(0.8, 2.4)
+      };
+    }
+
+    for (let i = 0; i < maxParticles; i += 1) {
+      particles.push(makeParticle(i));
+    }
 
     function resize() {
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
-      w = window.innerWidth;
-      h = window.innerHeight;
+      dpr = 1;
+      w = innerWidth;
+      h = innerHeight;
       canvas.width = Math.floor(w * dpr);
       canvas.height = Math.floor(h * dpr);
+      handCanvas.width = canvas.width;
+      handCanvas.height = canvas.height;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      hctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      visibleCount = Math.min(maxParticles, Math.round((w * h) / 3400) + 160);
+      buildBackground();
     }
 
-    window.addEventListener('resize', resize, { passive: true });
-    resize();
+    function buildBackground() {
+      bgCanvas.width = Math.max(1, Math.floor(w));
+      bgCanvas.height = Math.max(1, Math.floor(h));
+      bgCtx.setTransform(1, 0, 0, 1, 0, 0);
+      const g = bgCtx.createLinearGradient(0, 0, 0, h);
+      g.addColorStop(0, '#040404');
+      g.addColorStop(0.55, '#020202');
+      g.addColorStop(1, '#010101');
+      bgCtx.fillStyle = g;
+      bgCtx.fillRect(0, 0, w, h);
 
-    function drawFlow(now) {
-      if (prefersReduced) return;
-      ctx.clearRect(0, 0, w, h);
-      const t = now * .00018;
-      particles.forEach(p => {
-        p.a += .002 * p.v;
-        const ox = Math.sin(t * 5 + p.a) * 26;
-        const oy = Math.cos(t * 4 + p.a * 1.7) * 18;
-        const x = ((p.x * w + ox + t * 120 * p.v) % (w + 80)) - 40;
-        const y = p.y * h + oy;
-        const alpha = .08 + Math.sin(t * 7 + p.a) * .025;
-        ctx.beginPath();
-        ctx.fillStyle = `rgba(13, 47, 49, ${alpha})`;
-        ctx.arc(x, y, p.s, 0, Math.PI * 2);
-        ctx.fill();
+      const redBars = Math.max(12, Math.floor(w / 110));
+      for (let i = 0; i < redBars; i += 1) {
+        const x = (i + 0.15) * (w / redBars) + Math.sin(i * 1.9) * 14;
+        const pulse = 0.08 + 0.06 * Math.sin(i * 1.3);
+        const bar = bgCtx.createLinearGradient(x, 0, x + 2, 0);
+        bar.addColorStop(0, 'rgba(255, 60, 60, 0)');
+        bar.addColorStop(0.35, `rgba(255, 64, 64, ${pulse})`);
+        bar.addColorStop(0.65, `rgba(255, 96, 96, ${pulse * 1.4})`);
+        bar.addColorStop(1, 'rgba(255, 60, 60, 0)');
+        bgCtx.fillStyle = bar;
+        bgCtx.fillRect(x - 3, 0, 6, h);
+      }
+
+      bgCtx.globalAlpha = 0.12;
+      bgCtx.strokeStyle = 'rgba(255, 90, 90, 0.14)';
+      bgCtx.lineWidth = 1;
+      bgCtx.beginPath();
+      for (let x = -h; x < w + h; x += 88) {
+        bgCtx.moveTo(x, h);
+        bgCtx.lineTo(x + h * 0.34, 0);
+      }
+      bgCtx.stroke();
+      bgCtx.globalAlpha = 1;
+    }
+
+    function drawBackground(now) {
+      ctx.drawImage(bgCanvas, 0, 0, w, h);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < 14; i += 1) {
+        const x = (i + 0.5) * (w / 14) + Math.sin(now * 0.0004 + i * 1.7) * 16;
+        const a = 0.015 + 0.03 * Math.max(0, Math.sin(now * 0.0007 + i * 0.9));
+        const grad = ctx.createLinearGradient(x, 0, x + 2, 0);
+        grad.addColorStop(0, 'rgba(255, 48, 48, 0)');
+        grad.addColorStop(0.5, `rgba(255, 70, 70, ${a})`);
+        grad.addColorStop(1, 'rgba(255, 48, 48, 0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(x - 4, 0, 8, h);
+      }
+      ctx.restore();
+    }
+
+    function project(x, y, z) {
+      const depth = 1.9 + z * 0.72;
+      const scale = 1 / depth;
+      return {
+        x: w * 0.5 + x * w * 0.48 * scale,
+        y: h * 0.52 + y * h * 0.62 * scale,
+        scale
+      };
+    }
+
+    function rotate3D(x, y, z, rx, ry, rz) {
+      let cx = Math.cos(rx), sx = Math.sin(rx);
+      let cy = Math.cos(ry), sy = Math.sin(ry);
+      let cz = Math.cos(rz), sz = Math.sin(rz);
+
+      let y1 = y * cx - z * sx;
+      let z1 = y * sx + z * cx;
+      y = y1;
+      z = z1;
+
+      let x1 = x * cy + z * sy;
+      z1 = -x * sy + z * cy;
+      x = x1;
+      z = z1;
+
+      x1 = x * cz - y * sz;
+      y1 = x * sz + y * cz;
+      return { x: x1, y: y1, z };
+    }
+
+    function wallTarget(p, time) {
+      const waveX = Math.sin(time * 0.9 + p.wallY * 5.0 + p.phase) * 0.035;
+      const waveY = Math.sin(time * 1.35 + p.wallX * 4.5 + p.phase) * 0.03;
+      const depth = -0.22 + p.wallZ * 0.28 + Math.sin(time * 0.45 + p.phase) * 0.02;
+      return {
+        x: p.wallX + waveX,
+        y: p.wallY + waveY,
+        z: depth
+      };
+    }
+
+    function cubeTarget(p, time, shake) {
+      const s = 0.62;
+      let local;
+      switch (p.cubeFace) {
+        case 0: local = { x: -s, y: p.cubeU * s, z: p.cubeV * s }; break;
+        case 1: local = { x: s, y: p.cubeU * s, z: p.cubeV * s }; break;
+        case 2: local = { x: p.cubeU * s, y: -s, z: p.cubeV * s }; break;
+        case 3: local = { x: p.cubeU * s, y: s, z: p.cubeV * s }; break;
+        case 4: local = { x: p.cubeU * s, y: p.cubeV * s, z: -s }; break;
+        default: local = { x: p.cubeU * s, y: p.cubeV * s, z: s }; break;
+      }
+
+      const spinScale = 0.22 + rotationSpeed * 0.16;
+      const rot = rotate3D(
+        local.x,
+        local.y,
+        local.z,
+        0.55 + Math.sin(time * 0.35) * 0.08 + shake * 0.2,
+        time * spinScale * rotationDirection + spinBoost * 0.4,
+        0.28 * Math.sin(time * 0.22) + shake * 0.08
+      );
+
+      return {
+        x: rot.x + Math.sin(time * 5.0 + p.phase) * 0.012 * shake,
+        y: rot.y + Math.cos(time * 4.3 + p.phase) * 0.012 * shake,
+        z: rot.z + Math.sin(time * 6.4 + p.phase) * 0.01 * shake
+      };
+    }
+
+    function setGesture(next, confidence) {
+      gestureMode = next;
+      gestureBlend += ((next === 'cube' ? 1 : 0) - gestureBlend) * 0.18;
+      handEnergy += (confidence - handEnergy) * 0.22;
+      modeText.textContent = next === 'cube' ? '暗红玻璃立方体' : '黑墙展开';
+    }
+
+    function drawCubeOverlay(time, intensity) {
+      const size = 0.62;
+      const vertices = [
+        [-size, -size, -size],
+        [ size, -size, -size],
+        [ size,  size, -size],
+        [-size,  size, -size],
+        [-size, -size,  size],
+        [ size, -size,  size],
+        [ size,  size,  size],
+        [-size,  size,  size]
+      ].map(([x, y, z]) => {
+        const r = rotate3D(
+          x,
+          y,
+          z,
+          0.55 + Math.sin(time * 0.35) * 0.08 + intensity * 0.08,
+          time * (0.22 + rotationSpeed * 0.16) * rotationDirection + spinBoost * 0.25,
+          0.18 * Math.sin(time * 0.2) + intensity * 0.05
+        );
+        return project(r.x, r.y, r.z);
       });
-      requestAnimationFrame(drawFlow);
+
+      const faces = [
+        [0, 1, 2, 3],
+        [4, 5, 6, 7],
+        [0, 1, 5, 4],
+        [2, 3, 7, 6],
+        [1, 2, 6, 5],
+        [0, 3, 7, 4]
+      ];
+
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      faces.forEach((face, index) => {
+        const alpha = 0.028 + intensity * 0.03 + (index % 2) * 0.01;
+        ctx.beginPath();
+        ctx.moveTo(vertices[face[0]].x, vertices[face[0]].y);
+        for (let i = 1; i < face.length; i += 1) {
+          ctx.lineTo(vertices[face[i]].x, vertices[face[i]].y);
+        }
+        ctx.closePath();
+        ctx.fillStyle = `rgba(120, 12, 18, ${alpha})`;
+        ctx.fill();
+        ctx.strokeStyle = `rgba(255, 120, 120, ${alpha * 1.2})`;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      });
+
+      const edges = [
+        [0, 1], [1, 2], [2, 3], [3, 0],
+        [4, 5], [5, 6], [6, 7], [7, 4],
+        [0, 4], [1, 5], [2, 6], [3, 7]
+      ];
+
+      ctx.strokeStyle = `rgba(255, 140, 140, ${0.2 + intensity * 0.28})`;
+      ctx.lineWidth = 1.1;
+      edges.forEach(([a, b]) => {
+        ctx.beginPath();
+        ctx.moveTo(vertices[a].x, vertices[a].y);
+        ctx.lineTo(vertices[b].x, vertices[b].y);
+        ctx.stroke();
+      });
+      ctx.restore();
     }
 
-    requestAnimationFrame(drawFlow);
+    function drawParticle(p, time, morph, countScale) {
+      const wall = wallTarget(p, time);
+      const cube = cubeTarget(p, time, morph);
+      const tx = lerp(wall.x, cube.x, morph);
+      const ty = lerp(wall.y, cube.y, morph);
+      const tz = lerp(wall.z, cube.z, morph);
+
+      const shake = morph * 0.04 + handEnergy * 0.025;
+      const jitterX = Math.sin(time * (8.0 + p.wobble) + p.phase) * shake;
+      const jitterY = Math.cos(time * (7.5 + p.wobble) + p.phase) * shake;
+      const jitterZ = Math.sin(time * (9.2 + p.wobble) + p.phase) * shake * 0.7;
+
+      p.vx = (p.vx + (tx + jitterX - p.x) * (morph > 0.5 ? 0.075 : 0.02)) * 0.84;
+      p.vy = (p.vy + (ty + jitterY - p.y) * (morph > 0.5 ? 0.075 : 0.02)) * 0.84;
+      p.vz = (p.vz + (tz + jitterZ - p.z) * (morph > 0.5 ? 0.07 : 0.018)) * 0.86;
+
+      p.x += p.vx;
+      p.y += p.vy;
+      p.z += p.vz;
+
+      const pt = project(p.x, p.y, p.z);
+      const density = morph > 0.5 ? 0.8 : 1;
+      const flicker = 0.55 + Math.sin(time * (7.0 + p.wobble) + p.phase) * 0.45;
+      const alpha = clamp((0.16 + flicker * 0.48) * countScale, 0.06, 0.96);
+      const lineH = morph > 0.5 ? (1.5 + p.size * 1.4) : (2.8 + p.size * 3.8);
+      const lineW = morph > 0.5 ? 1.2 : 1.0;
+      const red = morph > 0.5 ? 160 + Math.floor(40 * flicker) : 120 + Math.floor(70 * flicker);
+      const green = morph > 0.5 ? 24 : 12;
+      const blue = morph > 0.5 ? 30 : 16;
+
+      ctx.fillStyle = `rgba(${red}, ${green}, ${blue}, ${alpha})`;
+      ctx.fillRect(pt.x - lineW * 0.5, pt.y - lineH * 0.5, lineW, lineH);
+
+      if (morph > 0.4 && p.hot) {
+        const halo = 4 + p.size * 2.1;
+        ctx.fillStyle = `rgba(255, 92, 92, ${alpha * 0.15})`;
+        ctx.fillRect(pt.x - halo * 0.5, pt.y - halo * 0.5, halo, halo);
+      }
+    }
+
+    function frame(now) {
+      const dt = Math.min(0.033, (now - lastTime) / 1000 || 0.016);
+      lastTime = now;
+      const time = now * 0.001;
+
+      spinBoost *= Math.pow(0.95, dt * 60);
+
+      fpsFrames += 1;
+      if (now - fpsSampleTime > 500) {
+        const fps = Math.round((fpsFrames * 1000) / (now - fpsSampleTime));
+        fpsText.textContent = String(fps);
+        quality = fps < 48 ? Math.max(0.4, quality - 0.12) : fps > 57 ? Math.min(1, quality + 0.05) : quality;
+        fpsFrames = 0;
+        fpsSampleTime = now;
+      }
+
+      drawBackground(now);
+
+      pointer.x += (pointer.tx - pointer.x) * 0.28;
+      pointer.y += (pointer.ty - pointer.y) * 0.28;
+
+      const morph = gestureBlend;
+      const count = Math.floor(visibleCount * quality);
+      const spin = (rotationSpeed * 0.02 + spinBoost) * rotationDirection;
+
+      ctx.globalCompositeOperation = 'lighter';
+
+      for (let i = 0; i < count; i += 1) {
+        drawParticle(particles[i], time, morph, quality);
+      }
+
+      const center = project(0, 0, -0.1);
+      const energy = morph + handEnergy * 0.6;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = `rgba(255, 78, 78, ${0.06 + energy * 0.08})`;
+      ctx.fillRect(center.x - 8, center.y - 8, 16, 16);
+      ctx.restore();
+
+      if (morph > 0.15) {
+        drawCubeOverlay(time, energy);
+      }
+
+      ctx.globalCompositeOperation = 'source-over';
+      requestAnimationFrame(frame);
+    }
+
+    function stopPointerIfUi(e) {
+      return Boolean(e.target.closest('.controls, .hud, .showUiBtn, button, input, select, label'));
+    }
+
+    function pointFromEvent(e) {
+      pointer.tx = clamp(e.clientX / w, 0, 1);
+      pointer.ty = clamp(e.clientY / h, 0, 1);
+    }
+
+    stage.addEventListener('pointerdown', e => {
+      if (stopPointerIfUi(e)) return;
+      pointFromEvent(e);
+      pointer.active = true;
+      gestureMode = 'cube';
+      gestureBlend = Math.max(gestureBlend, 0.92);
+      stage.setPointerCapture?.(e.pointerId);
+    });
+
+    stage.addEventListener('pointermove', e => {
+      if (!stopPointerIfUi(e)) pointFromEvent(e);
+    });
+
+    stage.addEventListener('pointerup', () => {
+      pointer.active = false;
+      gestureMode = 'wall';
+      gestureBlend = 0;
+    });
+
+    stage.addEventListener('dblclick', e => {
+      if (stopPointerIfUi(e)) return;
+      spinBoost = rotationSpeed > 0 ? 0.07 * rotationSpeed : 0;
+    });
+
+    async function enableCameraGesture() {
+      cameraBtn.textContent = '正在加载手势模型...';
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { width: 480, height: 360, facingMode: 'user' },
+          audio: false
+        });
+        video.srcObject = stream;
+        await video.play();
+
+        const vision = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.20/vision_bundle.mjs');
+        const fileset = await vision.FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.20/wasm');
+        const landmarker = await vision.HandLandmarker.createFromOptions(fileset, {
+          baseOptions: {
+            modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task'
+          },
+          runningMode: 'VIDEO',
+          numHands: 1,
+          minHandDetectionConfidence: 0.62,
+          minHandPresenceConfidence: 0.58,
+          minTrackingConfidence: 0.6
+        });
+
+        cameraBtn.textContent = '摄像头手势已开启';
+        let lastVideoTime = -1;
+        let lastDetectAt = 0;
+
+        function loop() {
+          const now = performance.now();
+          if (video.currentTime !== lastVideoTime && now - lastDetectAt > 45) {
+            lastVideoTime = video.currentTime;
+            lastDetectAt = now;
+            const result = landmarker.detectForVideo(video, now);
+            hctx.clearRect(0, 0, w, h);
+            if (result.landmarks && result.landmarks[0]) {
+              applyHand(result.landmarks[0]);
+            }
+          }
+          requestAnimationFrame(loop);
+        }
+        loop();
+      } catch (err) {
+        console.error(err);
+        cameraBtn.textContent = '摄像头不可用：' + (err?.name || '未知错误');
+      }
+    }
+
+    function dist(a, b) {
+      return Math.hypot(a.x - b.x, a.y - b.y);
+    }
+
+    function applyHand(lm) {
+      const wrist = lm[0];
+      const thumbTip = lm[4];
+      const indexTip = lm[8];
+      const middleTip = lm[12];
+      const ringTip = lm[16];
+      const pinkyTip = lm[20];
+      const palmWidth = Math.max(0.001, dist(lm[5], lm[17]));
+      const palmHeight = Math.max(0.001, dist(lm[0], lm[9]));
+      const palmScale = (palmWidth + palmHeight) * 0.5;
+
+      pointer.tx = clamp(1 - indexTip.x, 0, 1);
+      pointer.ty = clamp(indexTip.y, 0, 1);
+
+      const pinchScore = dist(thumbTip, indexTip) / palmScale;
+      const spreadScore = (dist(indexTip, wrist) + dist(middleTip, wrist) + dist(ringTip, wrist) + dist(pinkyTip, wrist)) / (4 * palmScale);
+      const fistScore = (dist(indexTip, wrist) + dist(middleTip, wrist) + dist(ringTip, wrist) + dist(pinkyTip, wrist)) / (4 * palmScale);
+
+      if (pinchScore < 0.38) {
+        setGesture('cube', 1 - pinchScore);
+        gestureBlend = clamp(gestureBlend + 0.02, 0, 1);
+      } else if (fistScore < 0.78 || spreadScore < 0.95) {
+        setGesture('cube', 1 - fistScore);
+        spinBoost = Math.max(spinBoost, 0.01);
+      } else {
+        setGesture('wall', 0.15);
+      }
+
+      hctx.save();
+      hctx.strokeStyle = 'rgba(255, 110, 110, 0.45)';
+      hctx.fillStyle = 'rgba(255, 200, 200, 0.8)';
+      hctx.lineWidth = 1.5;
+      const points = [0, 5, 9, 13, 17, 4, 8, 12, 16, 20];
+      for (const idx of points) {
+        const p = lm[idx];
+        const x = (1 - p.x) * w;
+        const y = p.y * h;
+        hctx.beginPath();
+        hctx.arc(x, y, 2.4, 0, Math.PI * 2);
+        hctx.fill();
+      }
+      [[0, 5], [5, 9], [9, 13], [13, 17], [5, 8], [9, 12], [13, 16], [17, 20], [4, 8]].forEach(([a, b]) => {
+        const pa = lm[a];
+        const pb = lm[b];
+        hctx.beginPath();
+        hctx.moveTo((1 - pa.x) * w, pa.y * h);
+        hctx.lineTo((1 - pb.x) * w, pb.y * h);
+        hctx.stroke();
+      });
+      hctx.restore();
+    }
+
+    spinSpeed.addEventListener('input', () => {
+      rotationSpeed = Number(spinSpeed.value);
+      spinSpeedText.textContent = rotationSpeed.toFixed(2);
+    });
+
+    spinDirection.addEventListener('change', () => {
+      rotationDirection = Number(spinDirection.value);
+    });
+
+    [hideUiBtn, showUiBtn, cameraBtn, spinSpeed, spinDirection].forEach(el => {
+      el.addEventListener('pointerdown', e => e.stopPropagation());
+      el.addEventListener('pointermove', e => e.stopPropagation());
+      el.addEventListener('pointerup', e => e.stopPropagation());
+      el.addEventListener('click', e => e.stopPropagation());
+      el.addEventListener('dblclick', e => e.stopPropagation());
+    });
+
+    hideUiBtn.addEventListener('click', () => stage.classList.add('uiHidden'));
+    showUiBtn.addEventListener('click', () => stage.classList.remove('uiHidden'));
+    cameraBtn.addEventListener('click', enableCameraGesture);
+
+    resize();
+    requestAnimationFrame(frame);
+    setTimeout(() => {
+      if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') {
+        enableCameraGesture();
+      }
+    }, 550);
   </script>
 </body>
 </html>
